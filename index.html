@@ -1056,8 +1056,12 @@ function undoStep(redo){ if(UI.viewVer) return; if(Cloud.on&&!canEdit()){ toast(
   (redo?UNDO.past:UNDO.future).push(d); UI.sel=null; UI.multi=null; UI.hl=null; UI.rsel=null;
   UNDO.busy=true; try{ commit() } finally{ UNDO.busy=false } UNDO.snap=snapNow(); undoBtns(); if($('#dlgCal').open&&Cal.m){ Cal.m=viewOf(M(Cal.m.id)||baseOf(Cal.m),Cal.l); calOverlay(); if(Cal.mode==='rooms') calRooms(); if(Cal.mode==='mask') maskInfo(); if(Cal.mode==='draw'){ planBar(); drawInfo() } }
   toast(redo?'다시 했어요. (Ctrl+Y)':`되돌렸어요.${UNDO.past.length?` ${UNDO.past.length}번 더 되돌릴 수 있어요.`:''}`) }
-document.addEventListener('keydown',e=>{ if(!(e.ctrlKey||e.metaKey)||e.altKey) return; const k=e.key.toLowerCase(); if(k!=='z'&&k!=='y') return;
-  if(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]')) return; e.preventDefault(); undoStep(k==='y'||(k==='z'&&e.shiftKey)) });
+/* 한글 자판이면 e.key가 'ㅋ'·'ㅛ'라서 e.code(자판 위치)로도 봄. 드롭다운·체크박스에 커서가 남아 있어도 되돌리기 됨(글자 칸만 제외) */
+document.addEventListener('pointerdown',e=>{ const a=document.activeElement; if(a&&a.tagName==='SELECT'&&!(e.target.closest&&e.target.closest('select,input,textarea,button,label'))) a.blur() },true);
+function keyOf(e){ const c=e.code||''; return c.startsWith('Key')?c.slice(3).toLowerCase():(e.key||'').toLowerCase() }
+const TEXTBOX='textarea,[contenteditable],input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=button]):not([type=file])';
+document.addEventListener('keydown',e=>{ if(!(e.ctrlKey||e.metaKey)||e.altKey) return; const k=keyOf(e); if(k!=='z'&&k!=='y') return;
+  if(e.target.closest&&e.target.closest(TEXTBOX)) return; e.preventDefault(); undoStep(k==='y'||(k==='z'&&e.shiftKey)) });
 function save(){
   if(UI.viewVer){ toast('지난 버전을 보는 중이라 저장되지 않아요. 위쪽 [현재로 돌아가기]를 누르세요.'); return }
   if(Cloud.on&&!canEdit()){ toast('관리자가 수정을 잠가 두었어요. 보기만 할 수 있어요.'); clearTimeout(saveT); Cloud.dirty=false; for(const c of COLLS) Cloud.last[c]=new Map(); applyCloud(); return }
@@ -2675,10 +2679,10 @@ function dselSVG(m){ const o=dselObj(); if(!o) return ''; const k=CV.w/600, sx=m
 calSvg.addEventListener('dblclick',e=>{ if(Cal.mode!=='draw'||(Cal.wall&&Cal.wall.length)) return; const m=Cal.m; if(!m||!cal(m)||planOf(m).locked) return; const p=CV.pt(e); const h=drawHit({x:p.x/m.sx,y:p.y/m.sy}); if(!h) return; const o=planOf(m)[h[0]][h[1]];
   if(h[0]==='zones'){ e.preventDefault(); const [cx,cy]=cmToClient(m,o.x+o.w/2,o.y+o.h/2); inlineEdit(cx,cy,o.name,'공간 이름',v=>{ if(v){ o.name=v; save(); calOverlay() } }) }
   else if(h[0]==='notes'){ e.preventDefault(); inlineEdit(e.clientX,e.clientY,o.text,'글씨 고치기 (비우면 지움)',v=>{ const pl=planOf(m); if(v) o.text=v; else pl.notes=pl.notes.filter(n=>n!==o); save(); drawInfo(); calOverlay() }) } });
-document.addEventListener('keydown',e=>{ if($('#dlgCal').open&&Cal.mode==='draw'&&Cal.clip&&(e.ctrlKey||e.metaKey)&&(e.key==='v'||e.key==='V')&&!(e.target.closest&&e.target.closest('input,select,textarea'))){ e.preventDefault(); e.stopImmediatePropagation(); dselDup(Cal.clip.o); Cal.clip.o=JSON.parse(JSON.stringify(dselObj()||Cal.clip.o)); return } },true);
+document.addEventListener('keydown',e=>{ if($('#dlgCal').open&&Cal.mode==='draw'&&Cal.clip&&(e.ctrlKey||e.metaKey)&&keyOf(e)==='v'&&!(e.target.closest&&e.target.closest(TEXTBOX))){ e.preventDefault(); e.stopImmediatePropagation(); dselDup(Cal.clip.o); Cal.clip.o=JSON.parse(JSON.stringify(dselObj()||Cal.clip.o)); return } },true);
 document.addEventListener('keydown',e=>{ if(!$('#dlgCal').open||Cal.mode!=='draw'||!Cal.dsel||(Cal.wall&&Cal.wall.length)||(Cal.m&&planOf(Cal.m).locked)) return; if(e.target.closest&&e.target.closest('input,select,textarea,[contenteditable]')) return;
-  if((e.ctrlKey||e.metaKey)&&(e.key==='d'||e.key==='D')){ e.preventDefault(); e.stopImmediatePropagation(); dselDup(); return }
-  if((e.ctrlKey||e.metaKey)&&(e.key==='c'||e.key==='C')){ const o=dselObj(); if(o){ Cal.clip={k:Cal.dsel.k,o:JSON.parse(JSON.stringify(o))}; toast('복사했어요. Ctrl+V로 붙여 넣어요.') } return }
+  if((e.ctrlKey||e.metaKey)&&keyOf(e)==='d'){ e.preventDefault(); e.stopImmediatePropagation(); dselDup(); return }
+  if((e.ctrlKey||e.metaKey)&&keyOf(e)==='c'){ const o=dselObj(); if(o){ Cal.clip={k:Cal.dsel.k,o:JSON.parse(JSON.stringify(o))}; toast('복사했어요. Ctrl+V로 붙여 넣어요.') } return }
   if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); e.stopImmediatePropagation(); dselDelete(); return }
   const st=e.shiftKey?50:10, d={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key]; if(d){ e.preventDefault(); e.stopImmediatePropagation(); dselMove(d[0],d[1]) }
   if(e.key==='Escape'){ Cal.dsel=null; calOverlay() } },true);

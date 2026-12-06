@@ -2631,7 +2631,7 @@ calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.po
   calSvg.addEventListener('pointermove',mv); calSvg.addEventListener('pointerup',up) });
 calSvg.addEventListener('pointermove',e=>{ if(Cal.mode!=='draw'||!Cal.wall||!Cal.wall.length) return; Cal.hover=drawPt(CV.pt(e)); if(!calRaf) calRaf=requestAnimationFrame(()=>{ calRaf=0; calOverlay() }) });
 calSvg.addEventListener('dblclick',e=>{ if(Cal.mode==='draw'&&Cal.wall&&Cal.wall.length>=2){ e.preventDefault(); finishWall(false) } });
-$('#drawTool').onclick=e=>{ const b=e.target.closest('[data-dt]'); if(!b) return; Cal.drawTool=b.dataset.dt; Cal.wall=null; $$('#drawTool button').forEach(x=>x.classList.toggle('on',x===b)); calOverlay() };
+$('#drawTool').onclick=e=>{ const b=e.target.closest('[data-dt]'); if(!b) return; Cal.drawTool=b.dataset.dt; Cal.wall=null; Cal.dsel=null; $$('#drawTool button').forEach(x=>x.classList.toggle('on',x===b)); calOverlay() };
 $('#drawUndo').onclick=()=>undoStep(false);
 $('#zoneWall').addEventListener('change',e=>{ const o=dselObj(); if(o&&Cal.dsel.k==='zones'&&!planOf(Cal.m).locked){ o.wall=+e.target.value||0; save(); calOverlay() } });
 $('#planBar').addEventListener('change',e=>{ if(e.target.id!=='planSel') return; Cal.m.planSel=e.target.value; Cal.wall=null; Cal.dsel=null; save(); drawInfo(); calOverlay(); toast(`'${planOf(Cal.m).name}'을(를) 보고 있어요.`) });
@@ -2642,7 +2642,7 @@ $('#planBar').addEventListener('click',e=>{ const b=e.target.closest('[data-plan
   else if(act==='rooms'){ const rs=roomsOf(m); if(!rs.length){ toast('방 나누기로 그린 방이 없어요. ④ 방 나누기에서 먼저 그리거나, ▭ 공간으로 새로 그리세요.'); return } const pal=['#4f8fd6','#e0a33b','#5bb07a','#d0675f','#9a7bd1','#3fb2b2','#c98a4b','#7c8ea3'];
     for(const r of rs) (cur.zones||(cur.zones=[])).push({id:uid(),x:snap10(r.x/m.sx),y:snap10(r.y/m.sy),w:snap10(r.w/m.sx),h:snap10(r.h/m.sy),name:r.name,color:pal[(cur.zones||[]).length%pal.length],layer:$('#drawLayer').value});
     save(); toast(`방 ${rs.length}개를 '${cur.name}'의 공간으로 불러왔어요. 끌어서 옮기고, 가장자리를 끌어 크기를 바꿔 보세요.`) }
-  else if(act==='bake'){ if(!armed(b)) return; bakePlan(m,cur); return }
+  else if(act==='bake'){ if(!confirm2(b,'한 번 더 누르면 굳혀요')) return; bakePlan(m,cur); return }
   else if(act==='lock'){ cur.locked=!cur.locked; Cal.dsel=null; Cal.wall=null; save(); toast(cur.locked?`'${cur.name}'을(를) 확정했어요. 이제 고칠 수 없어요.`:`'${cur.name}' 확정을 풀었어요. 다시 고칠 수 있어요.`) }
   else if(act==='ren'){ const r=b.getBoundingClientRect(); inlineEdit(r.left+90,r.top+r.height/2,cur.name,'안 이름',v=>{ if(v){ cur.name=v; save(); planBar() } }); return }
   else if(act==='del'){ if(m.plans.length<=1){ toast('안이 하나뿐이라 지울 수 없어요.'); return } if(!armed(b)) return; m.plans=m.plans.filter(p=>p!==cur); m.planSel=m.plans[0].id; save(); toast(`'${cur.name}'을(를) 지웠어요. (Ctrl+Z로 되돌리기)`) }
@@ -2684,7 +2684,7 @@ document.addEventListener('keydown',e=>{ if(!$('#dlgCal').open||Cal.mode!=='draw
   if(e.key==='Escape'){ Cal.dsel=null; calOverlay() } },true);
 /* 도면으로 굳히기: 도면 그림 + 가리기(⑤) + 이 안의 '기존 벽 지우기'·새 벽·문을 한 장의 그림으로 합쳐 도면 그림을 바꿈.
    축척·모눈·방·가구 위치는 그대로(그림 크기가 같음). 공간 이름·글씨는 계획안에 그대로 남음 */
-async function bakePlan(m0,pl){ const m=baseOf(m0); if(!cal(m)){ toast('축척을 먼저 맞춰 주세요.'); return } toast('도면 그림을 만드는 중이에요…');
+async function bakePlan(m0,pl){ const base=baseOf(m0), lb=Cal.l==='b'&&hasB(base), m=lb?viewOf(base,'b'):base; if(!cal(m)){ toast('축척을 먼저 맞춰 주세요.'); return } Cal.dsel=null; Cal.zgaps=null; calOverlay(); toast('도면 그림을 만드는 중이에요…');
   const c=document.createElement('canvas'); c.width=m.w; c.height=m.h; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
   try{ g.drawImage(await loadImg(m.img),0,0,m.w,m.h) }catch(_){}
   g.fillStyle='#ffffff'; for(const q of (m.masks||[]).filter(q=>!q.c)) g.fillRect(q.x,q.y,q.w,q.h);
@@ -2693,8 +2693,8 @@ async function bakePlan(m0,pl){ const m=baseOf(m0); if(!cal(m)){ toast('축척�
   const zw=(pl.zones||[]).filter(z=>z.wall>0).map(z=>{ const h2=z.wall/2, a=z.x+h2, b=z.y+h2, c=z.x+z.w-h2, d=z.y+z.h-h2; return {pts:[{x:a,y:b},{x:c,y:b},{x:c,y:d},{x:a,y:d},{x:a,y:b}],t:z.wall} }); const tmp={plans:[{walls:zw.concat(pl.walls||[]),doors:pl.doors||[]}]}; tmp.planSel=null; const frag=drawSVGcm(tmp,'all',Object.assign(q=>[q.x*m.sx,q.y*m.sy],{k:m.sx}));
   if(frag){ const css=`.dwall{fill:none;stroke:#2b2b2b;stroke-linecap:square;stroke-linejoin:miter}.ddoor{fill:#fff}.darc{fill:none;stroke:#555;stroke-width:${Math.max(2,m.sx*1.2)};stroke-dasharray:${m.sx*4} ${m.sx*3}}`;
     const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${m.w}" height="${m.h}" viewBox="0 0 ${m.w} ${m.h}"><style>${css}</style>${frag}</svg>`; try{ g.drawImage(await loadImg('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)),0,0) }catch(_){} }
-  m.img=c.toDataURL('image/jpeg',.92); m.imgV=uid(); m.masks=[]; pl.erase=[]; pl.walls=[]; pl.doors=[]; (pl.zones||[]).forEach(z=>{ delete z.wall }); pl.locked=false; Cal.dsel=null; save();
-  if(Cal.m&&baseOf(Cal.m)===m){ Cal.imgEl=new Image(); Cal.imgEl.src=m.img; calBase(); planBar(); drawInfo() } renderAll();
+  m.img=c.toDataURL('image/jpeg',.92); if(lb) base.imgBV=uid(); else base.imgV=uid(); m.masks=[]; pl.erase=[]; pl.walls=[]; pl.doors=[]; (pl.zones||[]).forEach(z=>{ delete z.wall }); pl.locked=false; Cal.dsel=null; save();
+  if(Cal.m&&baseOf(Cal.m)===base){ Cal.imgEl=new Image(); Cal.imgEl.src=m.img; calBase(); planBar(); drawInfo() } renderAll();
   toast('도면 그림에 합쳤어요. 이제 이 모습이 처음 도면이에요. (Ctrl+Z로 되돌리기)') }
 function drawSVGcm(m0,l,S){ const m=planOf(m0); // S: cm→화면 좌표 변환, 반환 SVG 조각
   let s=''; for(const o of (planOf(m).zones||[])) if(drawVis(o,l)){ const [x,y]=S(o), w=o.w*S.k, h=o.h*S.k, fs=Math.min(34,Math.max(14,Math.min(o.w,o.h)/6))*S.k; s+=`<rect class="dzone" x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${o.color};stroke:${o.color}"/>${o.wall?`<rect class="dwall" x="${x+o.wall*S.k/2}" y="${y+o.wall*S.k/2}" width="${Math.max(0,w-o.wall*S.k)}" height="${Math.max(0,h-o.wall*S.k)}" stroke-width="${o.wall*S.k}"/>`:''}<text class="dzname" x="${x+w/2}" y="${y+h/2-fs*.35}" font-size="${fs}">${esc(o.name)}</text><text class="dzarea" x="${x+w/2}" y="${y+h/2+fs*.75}" font-size="${fs*.62}">${o.wall?(()=>{ const iw=Math.max(0,o.w-2*o.wall), ih=Math.max(0,o.h-2*o.wall); return `안쪽 ${(iw/100).toFixed(2)}×${(ih/100).toFixed(2)}m · ${(iw*ih/10000).toFixed(1)}㎡` })():`${(o.w*o.h/10000).toFixed(1)}㎡ · ${o.w/100}×${o.h/100}m`}</text>` }

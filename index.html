@@ -529,6 +529,10 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
 .cmask.blk{fill:#222} .pmask.blk{fill:#222}
 .cmask.erase{fill:rgba(224,71,59,.15)}
 .pmask{fill:#fff}
+.dwall{fill:none;stroke:#2b2b2b;stroke-linecap:square;stroke-linejoin:miter} .dwall.draft{stroke:var(--accent);opacity:.75}
+.dzone{fill-opacity:.16;stroke-width:1.5;vector-effect:non-scaling-stroke} .dzname{fill:#1f2a33;font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none} .dzarea{fill:#4a5560;font-family:'Malgun Gothic','맑은 고딕',sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.ddoor{fill:#fff} .darc{fill:none;stroke:#555;stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:4 3}
+.dnote{fill:#333;font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-weight:600;dominant-baseline:central;pointer-events:none}
 .cpoly{fill:color-mix(in srgb,var(--accent) 10%,transparent);stroke:var(--accent);stroke-width:2.5;vector-effect:non-scaling-stroke;pointer-events:none}
 .crm.on{fill:color-mix(in srgb,var(--accent) 14%,transparent);stroke-width:2.5}
 .crmt{fill:var(--accent);font-family:var(--sans);font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:3px}
@@ -669,7 +673,7 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
         <div class="zoomctl"><button class="ibtn" id="calZout" aria-label="축소">−</button><button class="ibtn" id="calZin" aria-label="확대">+</button><button class="ibtn" id="calFit">전체</button></div>
       </div>
       <aside>
-        <div class="seg" id="calMode"><button data-m="scale" class="on">① 축척</button><button data-m="origin">② 모눈 기준점</button><button data-m="check">③ 길이 확인</button><button data-m="rooms">④ 방 나누기</button><button data-m="mask">⑤ 가리기·벽</button></div>
+        <div class="seg" id="calMode"><button data-m="scale" class="on">① 축척</button><button data-m="origin">② 모눈 기준점</button><button data-m="check">③ 길이 확인</button><button data-m="rooms">④ 방 나누기</button><button data-m="mask">⑤ 가리기·벽</button><button data-m="draw">⑥ 공간 계획</button></div>
         <div data-pane="scale" class="field" style="gap:12px">
           <p class="hint">도면에 치수가 적힌 벽의 양 끝을 차례로 클릭하세요. 휠로 확대하면 정확히 찍을 수 있어요.</p>
           <label class="field">실제 길이 (mm)<input id="calLen" type="number" inputmode="decimal" min="1" placeholder="예: 3600"></label>
@@ -681,6 +685,12 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
           <button class="btn primary" id="calApply">적용</button>
           <div id="calCopy"></div>
         </div>
+        <div data-pane="draw" hidden class="field" style="gap:9px"><p class="hint"><b>공간</b>: 빈 곳을 끌어 네모를 그리고 이름을 적어요(넓이도 표시). 그린 공간은 <b>안쪽을 끌면 옮기고, 가장자리를 끌면 크기</b>가 바뀌고, 클릭하면 이름을 바꿔요. <b>기존 방 불러오기</b>로 방 나누기의 방을 가져와 재구성할 수 있어요. <b>벽</b>: 클릭할 때마다 꺾여요(선은 상하좌우, 10cm 단위). 더블클릭·Enter로 끝, 처음 점을 누르면 닫혀요. <b>문</b>: 벽을 따라 끌면 그만큼 뚫리고 문이 그려져요. <b>글씨</b>: 클릭한 곳에 메모. <b>지우기</b>: 그린 것을 클릭. 화면 이동은 Ctrl+끌기.</p>
+          <div id="planBar" class="actions" style="gap:4px;flex-wrap:wrap"></div>
+          <div class="seg" id="drawTool"><button data-dt="zone" class="on">▭ 공간</button><button data-dt="wall">벽</button><button data-dt="door">문</button><button data-dt="note">글씨</button><button data-dt="del">지우기</button></div>
+          <label class="hint" style="display:flex;align-items:center;gap:6px">벽 두께 <select id="drawThick"><option value="10">10cm</option><option value="15" selected>15cm</option><option value="20">20cm</option><option value="30">30cm</option></select></label>
+          <label class="hint" style="display:flex;align-items:center;gap:6px">보이는 곳 <select id="drawLayer"><option value="b" selected>변경 후만 (새 계획)</option><option value="both">변경 전·후 모두</option><option value="a">변경 전만</option></select></label>
+          <div id="drawInfo" class="hint"></div><div class="actions"><button class="btn small" id="drawUndo" title="Ctrl+Z">↶ 되돌리기</button></div></div>
         <div data-pane="mask" hidden class="field" style="gap:10px"><p class="hint">도면에 적힌 필요 없는 글씨나 선을 <b>끌어서</b> 흰 네모로 가리세요. 새 벽은 <b>■ 색 네모</b>를 고르고(색은 아래에서 고를 수 있어요, 기본 검은색) 가늘고 길게 끌어 그리면 돼요. 모눈은 그 위에 그대로 보여요. <b>✂ 일부 지우기</b>로 끌면 그 부분만 다시 보이고, 가린 네모를 <b>클릭</b>하면 통째로 지워져요. 도면 이동은 Ctrl+끌기(또는 마우스 오른쪽 버튼 끌기).</p><div class="seg" id="maskMode"><button data-mm="add" class="on">▢ 흰색 가리기</button><button data-mm="black">■ 색 네모(벽)</button><button data-mm="erase">✂ 일부 지우기</button></div><label class="hint" style="display:flex;align-items:center;gap:6px">색 네모 색 <input type="color" id="maskColor" value="#222222" style="width:42px;height:24px;padding:0;border:1px solid var(--line);border-radius:5px"></label><div id="maskInfo" class="hint"></div><div class="actions"><button class="btn small" id="maskUndo" title="Ctrl+Z">↶ 되돌리기</button><button class="btn small" id="maskClear">가린 것 모두 지우기</button></div></div>
         <div data-pane="origin" hidden><p class="hint">모눈이 시작할 벽 모서리를 클릭하세요. 모눈 선이 벽에 딱 맞게 옮겨져요.</p></div>
         <div data-pane="rooms" hidden class="field" style="gap:10px"><p class="hint">방 모서리를 차례로 <b>클릭</b>하면 상하좌우 선으로 꺾이며 그려지고, <b>처음 점을 누르면</b> 방이 완성돼요(더블클릭·Enter도 돼요). Backspace는 한 점 지우기, Esc는 취소예요. 네모 방은 끌어서 그려도 돼요. 방별로도 보고 층 전체로도 볼 수 있어요. 도면 이동은 Ctrl+끌기(또는 마우스 오른쪽 버튼 끌기), 확대·축소는 휠이에요.</p><div id="roomList" class="roomlist"></div></div>
@@ -915,7 +925,7 @@ function undoStep(redo){ if(UI.viewVer) return; if(Cloud.on&&!canEdit()){ toast(
     if(!t){ if(i>=0) arr.splice(i,1); continue } const o=JSON.parse(t.j); if(t.img) o.img=t.img;
     if(i>=0){ const cur=arr[i]; for(const k of Object.keys(cur)) if(!(k in o)&&k!=='img') delete cur[k]; Object.assign(cur,o) } else arr.splice(Math.min(t.i,arr.length),0,o) }
   (redo?UNDO.past:UNDO.future).push(d); UI.sel=null; UI.multi=null; UI.hl=null; UI.rsel=null;
-  UNDO.busy=true; try{ commit() } finally{ UNDO.busy=false } UNDO.snap=snapNow(); undoBtns(); if($('#dlgCal').open&&Cal.m){ Cal.m=M(Cal.m.id)||Cal.m; calOverlay(); if(Cal.mode==='rooms') calRooms(); if(Cal.mode==='mask') maskInfo() }
+  UNDO.busy=true; try{ commit() } finally{ UNDO.busy=false } UNDO.snap=snapNow(); undoBtns(); if($('#dlgCal').open&&Cal.m){ Cal.m=M(Cal.m.id)||Cal.m; calOverlay(); if(Cal.mode==='rooms') calRooms(); if(Cal.mode==='mask') maskInfo(); if(Cal.mode==='draw'){ planBar(); drawInfo() } }
   toast(redo?'다시 했어요. (Ctrl+Y)':`되돌렸어요.${UNDO.past.length?` ${UNDO.past.length}번 더 되돌릴 수 있어요.`:''}`) }
 document.addEventListener('keydown',e=>{ if(!(e.ctrlKey||e.metaKey)||e.altKey) return; const k=e.key.toLowerCase(); if(k!=='z'&&k!=='y') return;
   if(e.target.closest&&e.target.closest('input,textarea,select,[contenteditable]')) return; e.preventDefault(); undoStep(k==='y'||(k==='z'&&e.shiftKey)) });
@@ -1076,7 +1086,7 @@ function panelSVG(e,i){
   <clipPath id="clip${i}"><rect x="${e.ox}" y="${e.oy}" width="${e.w}" height="${e.h}"/></clipPath>
   <g class="ptitle fixsz" data-col="${e.col||'L'}" data-fx="${e.ox}" data-fy="${e.oy}" ${e.room?`data-room="${e.m.id}:${e.room.id}"`:`data-focus="${e.m.placeId}"`} transform="translate(${e.ox} ${e.oy-34})"><rect class="ptag ${e.layer}" x="0" y="-22" width="76" height="40" rx="7"/><text class="ptagt" x="38" y="-2">${tag}</text><text class="pname" x="90" y="-2">${title}</text></g>
   <rect class="pframe" x="${e.ox}" y="${e.oy}" width="${e.w}" height="${e.h}"/>
-  <g clip-path="url(#clip${i})"><image class="pimg" href="${e.m.img}" x="${e.mx}" y="${e.my}" width="${c.w}" height="${c.h}" preserveAspectRatio="none"/>${mrects(e,false)}${gridPath(e)}${mrects(e,true)}${roomMask}</g>${rooms}</g>`;
+  <g clip-path="url(#clip${i})"><image class="pimg" href="${e.m.img}" x="${e.mx}" y="${e.my}" width="${c.w}" height="${c.h}" preserveAspectRatio="none"/>${mrects(e,false)}${gridPath(e)}${mrects(e,true)}${drawSVGcm(e.m,e.layer,Object.assign(q=>[e.mx+q.x,e.my+q.y],{k:1}))}${roomMask}</g>${rooms}</g>`;
 }
 /* 여러 개 선택 (Ctrl/⌘/Shift+클릭) */
 function getMulti(){ const m=(UI.multi||[]).filter(x=>{ const u=U(x.id); return u&&(x.slot==='tray'||slotPos(u,x.slot)) }); UI.multi=m.length?m:null; return m }
@@ -1792,6 +1802,8 @@ async function panelBg(e,W,H,k,ox=0,oy=0){ const m=e.m; const c=document.createE
     for(const r of roomsOf(m)){ const pts=roomPts(r).map(q=>[(q.x/m.sx-e.cx)*k,(q.y/m.sy-e.cy)*k]); g.beginPath(); pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y)); g.closePath(); g.stroke(); g.fillText(r.name,pts[0][0]+k*8,pts[0][1]+k*20) } g.setLineDash([]) }
   else if(e.room.pts){ const pts=e.room.pts.map(q=>[(q.x/m.sx-e.cx)*k,(q.y/m.sy-e.cy)*k]); g.save(); g.beginPath(); g.rect(0,0,e.w*k,e.h*k); pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y)); g.closePath(); g.fillStyle='rgba(236,238,236,.72)'; g.fill('evenodd'); g.restore() }
   for(const q of (m.masks||[]).filter(q=>q.c)){ g.fillStyle=mcol(q); g.fillRect((q.x/m.sx-e.cx)*k,(q.y/m.sy-e.cy)*k,q.w/m.sx*k,q.h/m.sy*k) }
+  { const frag=drawSVGcm(m,e.layer,Object.assign(q=>[q.x,q.y],{k:1})); if(frag){ const css=`.dwall{fill:none;stroke:#2b2b2b;stroke-linecap:square;stroke-linejoin:miter}.ddoor{fill:#fff}.darc{fill:none;stroke:#555;stroke-width:${2/k};stroke-dasharray:${6/k} ${4/k}}.dzone{fill-opacity:.16;stroke-width:${2/k}}.dzname,.dzarea,.dnote{font-family:'Malgun Gothic',sans-serif;dominant-baseline:central}.dzname{fill:#1f2a33;font-weight:700;text-anchor:middle}.dzarea{fill:#4a5560;text-anchor:middle}.dnote{fill:#333;font-weight:600}`;
+      const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${e.w*k}" height="${e.h*k}" viewBox="${e.cx} ${e.cy} ${e.w} ${e.h}"><style>${css}</style>${frag}</svg>`; try{ const im=await loadImg('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)); g.drawImage(im,0,0,e.w*k,e.h*k) }catch(_){} } }
   g.strokeStyle='#333'; g.lineWidth=Math.max(1,k*.5); g.strokeRect(0,0,e.w*k,e.h*k);
   return c.toDataURL('image/png') }
 async function exportPPT(){ const ps=pptPanels(); if(!ps.length){ toast(UI.view==='space'?'보이는 도면이 없어요.':'오른쪽(변경)에 볼 도면을 하나 이상 체크하세요.'); return }
@@ -1885,8 +1897,8 @@ function renderSpaces(){
   <form class="addspace" id="formSpace"><input id="newSpace" placeholder="공간 이름 (예: 현재 사무실)" aria-label="새 공간 이름"><button class="btn primary">공간 추가</button></form><div class="spaces">`;
   for(const p of S.places){ const maps=S.maps.filter(m=>m.placeId===p.id); const n=itemsOf(p.id).reduce((a,i)=>a+i.qty,0); const inc=S.units.filter(u=>destPlace(u)===p.id).length; 
     h+=`<section class="card space"><div class="shead"><input id="pn-${p.id}" data-pname="${p.id}" value="${esc(p.name)}" aria-label="공간 이름"><button class="btn small" data-delspace="${p.id}">삭제</button></div><div class="smeta">기존 가구 ${n}개 · 들어올 가구 ${inc}개 · 도면 ${maps.length}개</div><div class="maps">`;
-    for(const m of maps){ if(m.blank){ h+=`<div class="mrow"><div class="blankthumb">빈 도면</div><div style="display:grid;gap:4px;min-width:0"><input id="mn-${m.id}" data-mname="${m.id}" value="${esc(m.name)}" aria-label="도면 이름"><span class="mstat ok">빈 도면 · ${fmt(m.w)}×${fmt(m.h)}cm</span><div class="actions"><button class="btn small" data-blank="${p.id}" data-blankmap="${m.id}">크기 바꾸기</button><button class="btn small" data-cal="${m.id}">방 나누기</button><button class="btn small" data-replmap="${m.id}" title="가구 위치는 그대로 두고 도면 그림만 PDF·이미지로 바꿔요">도면 바꾸기</button><button class="btn small" data-delmap="${m.id}">삭제</button></div></div></div>`; continue }
-      h+=`<div class="mrow"><img src="${m.img}" alt=""><div style="display:grid;gap:4px;min-width:0"><input id="mn-${m.id}" data-mname="${m.id}" value="${esc(m.name)}" aria-label="도면 이름"><span class="mstat ${cal(m)?'ok':'wr'}">${cal(m)?`축척 완료 · ${fmt(m.w/m.sx)}×${fmt(m.h/m.sy)}cm`:'축척을 맞춰야 배치할 수 있어요'}</span><div class="actions"><button class="btn small ${cal(m)?'':'primary'}" data-cal="${m.id}">${cal(m)?'축척 다시 맞추기':'축척 맞추기'}</button><button class="btn small" data-replmap="${m.id}" title="가구 위치는 그대로 두고 도면 그림만 PDF·이미지로 바꿔요">도면 바꾸기</button><button class="btn small" data-delmap="${m.id}">삭제</button></div></div></div>` }
+    for(const m of maps){ if(m.blank){ h+=`<div class="mrow"><div class="blankthumb">빈 도면</div><div style="display:grid;gap:4px;min-width:0"><input id="mn-${m.id}" data-mname="${m.id}" value="${esc(m.name)}" aria-label="도면 이름"><span class="mstat ok">빈 도면 · ${fmt(m.w)}×${fmt(m.h)}cm</span><div class="actions"><button class="btn small" data-blank="${p.id}" data-blankmap="${m.id}">크기 바꾸기</button><button class="btn small" data-cal="${m.id}">방 나누기</button><button class="btn small primary" data-planopen="${m.id}">공간 계획</button><button class="btn small" data-replmap="${m.id}" title="가구 위치는 그대로 두고 도면 그림만 PDF·이미지로 바꿔요">도면 바꾸기</button><button class="btn small" data-delmap="${m.id}">삭제</button></div></div></div>`; continue }
+      h+=`<div class="mrow"><img src="${m.img}" alt=""><div style="display:grid;gap:4px;min-width:0"><input id="mn-${m.id}" data-mname="${m.id}" value="${esc(m.name)}" aria-label="도면 이름"><span class="mstat ${cal(m)?'ok':'wr'}">${cal(m)?`축척 완료 · ${fmt(m.w/m.sx)}×${fmt(m.h/m.sy)}cm`:'축척을 맞춰야 배치할 수 있어요'}</span><div class="actions"><button class="btn small ${cal(m)?'':'primary'}" data-cal="${m.id}">${cal(m)?'축척 다시 맞추기':'축척 맞추기'}</button>${cal(m)?`<button class="btn small primary" data-planopen="${m.id}">공간 계획</button>`:''}<button class="btn small" data-replmap="${m.id}" title="가구 위치는 그대로 두고 도면 그림만 PDF·이미지로 바꿔요">도면 바꾸기</button><button class="btn small" data-delmap="${m.id}">삭제</button></div></div></div>` }
     const ph=S.photos.filter(x=>x.placeId===p.id), phA=ph.filter(x=>phOf(x)==='after').length;
     h+=`</div><div style="display:grid;gap:5px"><span class="smeta">공간 사진 · <span class="phtag before">변경 전</span> ${ph.length-phA}/5 · 화살표는 도면 기준 방향</span>${photoSlots(p.id)}${phA?`<span class="smeta"><span class="phtag after">변경 후</span> ${phA}/5 · 공간 작업의 변경 후 화면에서 올린 사진</span>${photoSlots(p.id,'after')}`:''}</div><div class="actions"><button class="btn small" data-addmap="${p.id}">도면 추가 (PDF·이미지)</button><button class="btn small" data-blank="${p.id}">빈 도면 만들기</button></div></section>` }
   v.innerHTML=h+'</div></div>';
@@ -1957,6 +1969,7 @@ document.addEventListener('click',e=>{
   if(d.rename){ const[k,...rest]=d.rename.split(':'); openRename(k,rest.join(':')); return }
   if(d.blank){ openBlank(d.blank,d.blankmap||null); return }
   if(d.cal){ openCal(d.cal); return }
+  if(d.planopen){ openCal(d.planopen); setCalMode('draw'); return }
   if(d.photo){ openPhoto(d.photo); return }
   if(d.addphoto){ UI.photoTarget=d.addphoto; UI.photoDir=d.dir||'전체'; UI.photoPh=d.ph||'before'; $('#filePhoto').value=''; $('#filePhoto').click(); return }
   if(d.addmap){ UI.mapTarget=d.addmap; UI.replaceMap=null; $('#fileMap').value=''; $('#fileMap').click(); return }
@@ -2130,6 +2143,12 @@ function calOverlay(){
   const g=$('#calOvl'); if(!g) return; const k=CV.w/600, m=Cal.m; let s='';
   if(cal(m)&&Cal.mode==='origin'){ s+=`<path class="corigin" d="M${m.gx-14*k} ${m.gy}H${m.gx+14*k}M${m.gx} ${m.gy-14*k}V${m.gy+14*k}"/>` }
   for(const q of (m.masks||[])) s+=`<rect class="cmask${Cal.mode==='mask'?' on':''}"${q.c?` style="fill:${mcol(q)}"`:''} x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}"/>`;
+  { const Sp=q=>[q.x*m.sx,q.y*m.sy]; Sp.k=m.sx; if(cal(m)) s+=drawSVGcm(m,'both',Object.assign(Sp,{k:m.sx})); }
+  if(Cal.wall&&Cal.wall.length&&cal(m)){ const P2=Cal.wall; const h=Cal.hover?wallNext(Cal.hover):null; const all=h?[...P2,h]:P2; s+=`<polyline class="dwall draft" points="${all.map(q=>(q.x*m.sx)+','+(q.y*m.sy)).join(' ')}" stroke-width="${(+$('#drawThick').value||15)*m.sx}"/>`;
+    P2.forEach((q,i)=>{ s+=`<circle class="cdot" cx="${q.x*m.sx}" cy="${q.y*m.sy}" r="${(i?4:7)*k}"/>` });
+    if(h){ const a=P2[P2.length-1]; const L=Math.hypot(h.x-a.x,h.y-a.y); if(L>0) s+=`<text class="cprevt" x="${(a.x+h.x)/2*m.sx}" y="${(a.y+h.y)/2*m.sy-10*k}" font-size="${13*k}">${fmtLen(L)}</text>` } }
+  if(Cal.ddraft&&Cal.ddraft.zone&&cal(m)){ const [a,b]=Cal.ddraft; s+=`<rect class="dzone" x="${Math.min(a.x,b.x)*m.sx}" y="${Math.min(a.y,b.y)*m.sy}" width="${Math.abs(b.x-a.x)*m.sx}" height="${Math.abs(b.y-a.y)*m.sy}" style="fill:#4f8fd6;stroke:#4f8fd6"/><text class="cprevt" x="${(a.x+b.x)/2*m.sx}" y="${(a.y+b.y)/2*m.sy}" font-size="${13*k}">${Math.abs(b.x-a.x)/100}×${Math.abs(b.y-a.y)/100}m</text>` }
+  else if(Cal.ddraft&&cal(m)){ const [a,b]=Cal.ddraft; s+=`<line class="cline prev" x1="${a.x*m.sx}" y1="${a.y*m.sy}" x2="${b.x*m.sx}" y2="${b.y*m.sy}"/>` }
   if(Cal.mdraft){ const b=Cal.mdraft; s+=`<rect class="cmask on${Cal.maskMode==='erase'?' erase':''}"${Cal.maskMode==='black'?` style="fill:${$('#maskColor').value}"`:''} x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}"/>` }
   for(const r of roomsOf(m)){ const on=Cal.mode==='rooms'; const p0=roomPts(r)[0]; s+=(r.pts?`<polygon class="crm ${on?'on':''}" points="${r.pts.map(q=>q.x+','+q.y).join(' ')}"/>`:`<rect class="crm ${on?'on':''}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`)+`<text class="crmt" x="${p0.x+8*k}" y="${p0.y+20*k}" font-size="${14*k}">${esc(r.name)}</text>` }
   if(Cal.poly&&Cal.poly.length){ const P2=Cal.poly; const h=Cal.hover?polyNext(Cal.hover):null; const all=h?[...P2,h]:P2; const near=h&&P2.length>=3&&Math.hypot(h.x-P2[0].x,h.y-P2[0].y)<14*k;
@@ -2144,7 +2163,7 @@ function calOverlay(){
   if(Cal.pts.length===2){ const[a,b]=Cal.pts; s+=`<line class="cline" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>` }
   g.innerHTML=s;
   if(Cal.mode==='scale'&&Cal.pts.length===2&&Cal.m&&Cal.m.calRef){ $('#calHint').textContent='지난번에 찍은 두 점이에요. 점을 끌거나 화살표 키로 조정하고 수정 적용을 누르세요. 새로 찍으려면 빈 곳을 클릭하세요.'; g.innerHTML=s; return }
-  const hints={rooms:['방 모서리를 차례로 클릭해 둘레를 그리고(선은 상하좌우), 처음 점을 누르면 방이 완성돼요. 네모 방은 끌어서 그려도 돼요.'],mask:['필요 없는 글씨나 선을 끌어서 흰 네모로 가리세요. 가린 네모를 클릭하면 지워져요.'],scale:['치수선의 한쪽 끝을 클릭하세요. 돋보기로 끝을 확인하며 찍으세요.','점선을 따라 다른 쪽 끝을 클릭하세요. 거의 수평·수직이면 자동으로 맞춰져요.','점을 끌거나 화살표 키(Shift: 10칸씩)로 미세 조정한 뒤, 실제 길이를 넣고 적용을 누르세요.'],origin:['모눈이 시작할 벽 모서리를 클릭하세요.'],check:['재고 싶은 치수선의 한쪽 끝을 클릭하세요.','다른 쪽 끝을 클릭하세요.','점을 끌거나 화살표 키로 미세 조정하면 길이가 바로 바뀌어요.']};
+  const hints={rooms:['방 모서리를 차례로 클릭해 둘레를 그리고(선은 상하좌우), 처음 점을 누르면 방이 완성돼요. 네모 방은 끌어서 그려도 돼요.'],draw:['공간: 끌어서 네모 → 이름. 벽: 꺾을 곳마다 클릭 → 더블클릭·Enter로 끝. 문: 벽을 따라 끌기. 글씨: 클릭. 지우기: 그린 것 클릭.'],mask:['필요 없는 글씨나 선을 끌어서 흰 네모로 가리세요. 가린 네모를 클릭하면 지워져요.'],scale:['치수선의 한쪽 끝을 클릭하세요. 돋보기로 끝을 확인하며 찍으세요.','점선을 따라 다른 쪽 끝을 클릭하세요. 거의 수평·수직이면 자동으로 맞춰져요.','점을 끌거나 화살표 키(Shift: 10칸씩)로 미세 조정한 뒤, 실제 길이를 넣고 적용을 누르세요.'],origin:['모눈이 시작할 벽 모서리를 클릭하세요.'],check:['재고 싶은 치수선의 한쪽 끝을 클릭하세요.','다른 쪽 끝을 클릭하세요.','점을 끌거나 화살표 키로 미세 조정하면 길이가 바로 바뀌어요.']};
   const hs=hints[Cal.mode]; $('#calHint').textContent=hs[Math.min(Cal.pts.length,hs.length-1)];
 }
 function chkUpdate(){ const t=num($('#chkLen').value,0), v=Cal.chk; const ok=Cal.mode==='check'&&Cal.pts.length===2&&t>0&&v>0; $('#chkFix').disabled=!ok; if(!ok){ $('#chkDiff').textContent=''; return } const d=(v-t)/t*100; $('#chkDiff').innerHTML=Math.abs(d)<1.5?`<b style="color:var(--ok)">오차 ${d.toFixed(1)}% · 축척이 맞아요</b>`:`<b style="color:var(--warn)">오차 ${d>0?'+':''}${d.toFixed(1)}% · 아래 버튼으로 고치세요</b>` }
@@ -2208,10 +2227,81 @@ function calStatus(){ const m=Cal.m; const same=S.maps.filter(o=>o!==m&&cal(o)&&
   $('#calCopy').innerHTML=same.length?`<p class="hint">같은 PDF에서 잘라낸 도면의 축척을 그대로 쓸 수도 있어요.</p>${same.map(o=>`<button class="btn small" data-copyfrom="${o.id}">‘${esc(o.name)}’ 축척 쓰기</button>`).join(' ')}`:'';
   $('#calNote').textContent=cal(m)?(roomsOf(m).length?`방 ${roomsOf(m).length}개로 나뉘어 있어요.`:'③ 길이 확인 후, ④ 방 나누기로 회의실·대표실 등을 나눠 보세요.'):'';
 }
-function setCalMode(mode){ Cal.poly=null; const keep=mode==='scale'&&Cal.m&&Cal.m.calRef&&Cal.mode!=='scale'; Cal.mode=mode; Cal.pts=keep?Cal.m.calRef.pts.map(q=>({x:q.x,y:q.y})):[]; if(keep){ Cal.selPt=1; $('#calLen').value=Cal.m.calRef.mm } Cal.chk=0; if($('#chkLen')){ $('#chkLen').value=''; $('#chkDiff').textContent=''; $('#chkFix').disabled=true } calSvg.style.cursor=mode==='rooms'||mode==='mask'?'crosshair':''; if(mode==='mask') maskInfo(); if(mode==='rooms'&&Cal.m) calRooms(); $$('#calMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===mode)); $$('#dlgCal [data-pane]').forEach(p=>p.hidden=p.dataset.pane!==mode); $('#checkOut').textContent='–'; if(Cal.m){ calOverlay() } }
+function setCalMode(mode){ Cal.poly=null; Cal.wall=null; const keep=mode==='scale'&&Cal.m&&Cal.m.calRef&&Cal.mode!=='scale'; Cal.mode=mode; Cal.pts=keep?Cal.m.calRef.pts.map(q=>({x:q.x,y:q.y})):[]; if(keep){ Cal.selPt=1; $('#calLen').value=Cal.m.calRef.mm } Cal.chk=0; if($('#chkLen')){ $('#chkLen').value=''; $('#chkDiff').textContent=''; $('#chkFix').disabled=true } calSvg.style.cursor=mode==='rooms'||mode==='mask'||mode==='draw'?'crosshair':''; if(mode==='mask') maskInfo(); if(mode==='draw'&&Cal.m){ ensurePlans(Cal.m); save(); planBar(); drawInfo() } if(mode==='rooms'&&Cal.m) calRooms(); $$('#calMode button').forEach(b=>b.classList.toggle('on',b.dataset.m===mode)); $$('#dlgCal [data-pane]').forEach(p=>p.hidden=p.dataset.pane!==mode); $('#checkOut').textContent='–'; if(Cal.m){ calOverlay() } }
 $('#calMode').onclick=e=>{ const b=e.target.closest('[data-m]'); if(!b) return; if(b.dataset.m!=='scale'&&b.dataset.m!=='rooms'&&b.dataset.m!=='mask'&&!cal(Cal.m)){ toast('먼저 ① 축척을 맞춰 주세요.'); return } setCalMode(b.dataset.m) };
 $('#calCopy').onclick=e=>{ const b=e.target.closest('[data-copyfrom]'); if(!b) return; const o=M(b.dataset.copyfrom), m=Cal.m; m.sx=o.sx/o.ppu*m.ppu; m.sy=o.sy/o.ppu*m.ppu; afterCal(); toast(`‘${o.name}’의 축척을 적용했어요.`) };
 function calRooms(){ const m=Cal.m; const rs=roomsOf(m); $('#roomList').innerHTML=rs.length?rs.map(r=>`<div class="roomrow"><input id="rn-${r.id}" data-roomname="${r.id}" value="${esc(r.name)}" aria-label="방 이름"><span class="mono hint">${cal(m)?`${fmt(r.w/m.sx)}×${fmt(r.h/m.sy)}`:''}</span><button class="btn small" data-roomdel="${r.id}">삭제</button></div>`).join(''):'<span class="hint">아직 나눈 방이 없어요.</span>' }
+/* ⑥ 도면 그리기: 벽(꺾인 선, 두께 cm)·문·글씨. 좌표는 cm로 저장(도면 그림을 바꿔도 그대로). layer: both|a|b */
+const drawVis=(o,l)=>!o.layer||o.layer==='both'||o.layer===l;
+/* 공간 계획안(1안·2안…): 도면마다 여러 안을 두고, 고른 안이 도면에 보임 */
+const PKEYS=['zones','walls','doors','notes'];
+function planOf(m){ const ps=m&&m.plans; if(ps&&ps.length) return ps.find(p=>p.id===m.planSel)||ps[0]; return m||{} }
+function ensurePlans(m){ if(m.plans&&m.plans.length) return; const p={id:uid(),name:'1안'}; for(const k of PKEYS){ p[k]=m[k]||[]; delete m[k] } m.plans=[p]; m.planSel=p.id }
+function planBar(){ const m=Cal.m, el=$('#planBar'); if(!el||!m) return; const ps=m.plans||[], cur=planOf(m);
+  el.innerHTML=`<select id="planSel" aria-label="계획안">${ps.map(p=>`<option value="${p.id}" ${p===cur?'selected':''}>${esc(p.name)}</option>`).join('')}</select><button class="btn small" data-plan="copy" title="지금 안을 복사해 다음 안으로">＋ 복사해 새 안</button><button class="btn small" data-plan="new">＋ 빈 안</button><button class="btn small" data-plan="rooms" title="방 나누기로 그린 방을 이 안의 공간으로 가져와요">기존 방 불러오기</button><button class="btn small" data-plan="ren">이름</button><button class="btn small" data-plan="del">삭제</button>` }
+function drawInfo(){ const m=Cal.m; const el=$('#drawInfo'); if(!el||!m) return; const z=(planOf(m).zones||[]).length, n=(planOf(m).walls||[]).length, d=(planOf(m).doors||[]).length, t=(planOf(m).notes||[]).length; el.textContent=z||n||d||t?`공간 ${z} · 벽 ${n} · 문 ${d} · 글씨 ${t}`:'아직 그린 것이 없어요.' }
+const snap10=v=>Math.round(v/10)*10;
+function drawPt(p){ const m=Cal.m; return {x:snap10(clamp(p.x,0,m.w)/m.sx),y:snap10(clamp(p.y,0,m.h)/m.sy)} } // 도면 픽셀 → cm(10cm 맞춤)
+function wallNext(q){ const P2=Cal.wall; if(!P2||!P2.length) return q; return orthoPt(P2[P2.length-1],q) }
+function finishWall(close){ const m=Cal.m, P2=Cal.wall; Cal.wall=null; Cal.hover=null; if(!P2||P2.length<2){ calOverlay(); return }
+  if(close&&P2.length>=3){ const a=P2[P2.length-1], f=P2[0]; if(a.x!==f.x&&a.y!==f.y) P2.push({x:a.x,y:f.y}); P2.push({...f}) }
+  (planOf(m).walls||(planOf(m).walls=[])).push({id:uid(),pts:P2,t:+$('#drawThick').value||15,layer:$('#drawLayer').value}); save(); drawInfo(); calOverlay() }
+function segDist(p,a,b){ const dx=b.x-a.x, dy=b.y-a.y, L=dx*dx+dy*dy; let t=L?((p.x-a.x)*dx+(p.y-a.y)*dy)/L:0; t=clamp(t,0,1); return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy)) }
+function drawHit(pc){ const m=Cal.m; // pc: cm
+  for(const [k,arr] of [['notes',planOf(m).notes],['doors',planOf(m).doors],['walls',planOf(m).walls],['zones',planOf(m).zones]]) for(let i=(arr||[]).length-1;i>=0;i--){ const o=arr[i];
+    if(k==='zones'&&pc.x>=o.x&&pc.x<=o.x+o.w&&pc.y>=o.y&&pc.y<=o.y+o.h) return [k,i];
+    if(k==='notes'&&Math.hypot(pc.x-o.x,pc.y-o.y)<60) return [k,i];
+    if(k==='doors'&&pc.x>=o.x-10&&pc.x<=o.x+o.w+10&&pc.y>=o.y-10&&pc.y<=o.y+o.h+10) return [k,i];
+    if(k==='walls'){ for(let j=1;j<o.pts.length;j++) if(segDist(pc,o.pts[j-1],o.pts[j])<=o.t/2+12) return [k,i] } }
+  return null }
+calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.pointerType==='mouse'&&e.button!==0) return; e.stopImmediatePropagation(); e.preventDefault();
+  const m=Cal.m, inv=calSvg.getScreenCTM().inverse(), p0=CV.pt(e,inv), sx=e.clientX, sy=e.clientY, tool=Cal.drawTool||'zone'; let drag=false; try{calSvg.setPointerCapture(e.pointerId)}catch(_){}
+  const c0=drawPt(p0);
+  if(tool==='zone'){ const pc={x:p0.x/m.sx,y:p0.y/m.sy}, zs=planOf(m).zones||[], tol=Math.max(15,8*CV.w/(calSvg.getBoundingClientRect().width||1)/m.sx);
+    for(let i=zs.length-1;i>=0;i--){ const z=zs[i]; if(pc.x<z.x-tol||pc.x>z.x+z.w+tol||pc.y<z.y-tol||pc.y>z.y+z.h+tol) continue;
+      const L=Math.abs(pc.x-z.x)<=tol, R=Math.abs(pc.x-(z.x+z.w))<=tol, T=Math.abs(pc.y-z.y)<=tol, B=Math.abs(pc.y-(z.y+z.h))<=tol, inside=pc.x>z.x&&pc.x<z.x+z.w&&pc.y>z.y&&pc.y<z.y+z.h; if(!(L||R||T||B||inside)) continue;
+      const z0={...z}, edge=L||R||T||B; let moved=false; // 가장자리 끌기 = 크기, 안쪽 끌기 = 옮기기, 그냥 클릭 = 이름 바꾸기
+      const mv2=ev=>{ if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5) return; moved=true; const c=drawPt(CV.pt(ev,inv)), dx=c.x-c0.x, dy=c.y-c0.y;
+        if(!edge){ z.x=z0.x+dx; z.y=z0.y+dy } else { if(L){ z.x=Math.min(z0.x+dx,z0.x+z0.w-20); z.w=z0.x+z0.w-z.x } if(R) z.w=Math.max(20,z0.w+dx); if(T){ z.y=Math.min(z0.y+dy,z0.y+z0.h-20); z.h=z0.y+z0.h-z.y } if(B) z.h=Math.max(20,z0.h+dy) } calOverlay() };
+      const up2=()=>{ calSvg.removeEventListener('pointermove',mv2); calSvg.removeEventListener('pointerup',up2); if(moved){ save(); drawInfo() } else { const nm=prompt('공간 이름 바꾸기',z.name); if(nm!==null&&nm.trim()){ z.name=nm.trim(); save() } } calOverlay() };
+      calSvg.addEventListener('pointermove',mv2); calSvg.addEventListener('pointerup',up2); return } }
+  const mv=ev=>{ if(tool!=='door'&&tool!=='zone') return; if(!drag&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5) return; drag=true; const c1=drawPt(CV.pt(ev,inv)); Cal.ddraft=[c0,tool==='door'?orthoPt(c0,c1):c1]; Cal.ddraft.zone=tool==='zone'; calOverlay() };
+  const up=()=>{ calSvg.removeEventListener('pointermove',mv); calSvg.removeEventListener('pointerup',up); const dd=Cal.ddraft; Cal.ddraft=null;
+    if(tool==='zone'){ if(drag&&dd){ const [a,b]=dd, x=Math.min(a.x,b.x), y=Math.min(a.y,b.y), w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); if(w>=20&&h>=20){ const nm=prompt('공간 이름 (예: 회의실, 탕비실)',`공간 ${(planOf(m).zones||[]).length+1}`); if(nm!==null){ const pal=['#4f8fd6','#e0a33b','#5bb07a','#d0675f','#9a7bd1','#3fb2b2','#c98a4b','#7c8ea3'];
+          (planOf(m).zones||(planOf(m).zones=[])).push({id:uid(),x,y,w,h,name:nm.trim()||'공간',color:pal[(planOf(m).zones||[]).length%pal.length],layer:$('#drawLayer').value}); save(); drawInfo() } } }
+      else { const h=drawHit({x:p0.x/m.sx,y:p0.y/m.sy}); if(h&&h[0]==='zones'){ const z=planOf(m).zones[h[1]]; const nm=prompt('공간 이름 바꾸기',z.name); if(nm!==null&&nm.trim()){ z.name=nm.trim(); save() } } }
+      calOverlay(); return }
+    if(tool==='door'){ if(drag&&dd){ const [a,b]=dd; const hz=a.y===b.y, L=Math.abs(hz?b.x-a.x:b.y-a.y); if(L>=30){ const w=Math.max(...(planOf(m).walls||[]).filter(o=>o.pts.some((q,j)=>j&&segDist(a,o.pts[j-1],q)<o.t)).map(o=>o.t),15)+6;
+          const o=hz?{x:Math.min(a.x,b.x),y:a.y-w/2,w:L,h:w}:{x:a.x-w/2,y:Math.min(a.y,b.y),w:w,h:L}; o.id=uid(); o.hz=hz; o.layer=$('#drawLayer').value; (planOf(m).doors||(planOf(m).doors=[])).push(o); save(); drawInfo() } } calOverlay(); return }
+    if(tool==='note'){ const t=prompt('적을 글씨',''); if(t&&t.trim()){ (planOf(m).notes||(planOf(m).notes=[])).push({id:uid(),x:c0.x,y:c0.y,text:t.trim(),layer:$('#drawLayer').value}); save(); drawInfo() } calOverlay(); return }
+    if(tool==='del'){ const h=drawHit({x:p0.x/m.sx,y:p0.y/m.sy}); if(h){ planOf(m)[h[0]].splice(h[1],1); save(); drawInfo(); toast('지웠어요. (Ctrl+Z로 되돌리기)') } calOverlay(); return }
+    // wall
+    if(!Cal.wall) Cal.wall=[]; const P2=Cal.wall, k=CV.w/600/m.sx;
+    if(P2.length>=3&&Math.hypot(c0.x-P2[0].x,c0.y-P2[0].y)<14*k*m.sx/m.sx*1){ finishWall(true); return }
+    const q=wallNext(c0), last=P2[P2.length-1]; if(!last||q.x!==last.x||q.y!==last.y) P2.push(q);
+    if(P2.length===1) toast('꺾을 곳마다 클릭하고, 더블클릭이나 Enter로 끝내요. 처음 점을 누르면 닫혀요.'); calOverlay() };
+  calSvg.addEventListener('pointermove',mv); calSvg.addEventListener('pointerup',up) });
+calSvg.addEventListener('pointermove',e=>{ if(Cal.mode!=='draw'||!Cal.wall||!Cal.wall.length) return; Cal.hover=drawPt(CV.pt(e)); if(!calRaf) calRaf=requestAnimationFrame(()=>{ calRaf=0; calOverlay() }) });
+calSvg.addEventListener('dblclick',e=>{ if(Cal.mode==='draw'&&Cal.wall&&Cal.wall.length>=2){ e.preventDefault(); finishWall(false) } });
+$('#drawTool').onclick=e=>{ const b=e.target.closest('[data-dt]'); if(!b) return; Cal.drawTool=b.dataset.dt; Cal.wall=null; $$('#drawTool button').forEach(x=>x.classList.toggle('on',x===b)); calOverlay() };
+$('#drawUndo').onclick=()=>undoStep(false);
+$('#planBar').addEventListener('change',e=>{ if(e.target.id!=='planSel') return; Cal.m.planSel=e.target.value; Cal.wall=null; save(); drawInfo(); calOverlay(); toast(`'${planOf(Cal.m).name}'을(를) 보고 있어요.`) });
+$('#planBar').addEventListener('click',e=>{ const b=e.target.closest('[data-plan]'); if(!b) return; const m=Cal.m; ensurePlans(m); const cur=planOf(m), act=b.dataset.plan;
+  const nextName=()=>`${m.plans.length+1}안`;
+  if(act==='copy'||act==='new'){ const p={id:uid(),name:nextName()}; for(const k of PKEYS) p[k]=act==='copy'?JSON.parse(JSON.stringify(cur[k]||[])):[]; m.plans.push(p); m.planSel=p.id; save(); toast(`'${p.name}'을(를) 만들었어요.${act==='copy'?' 앞 안을 복사했어요.':''}`) }
+  else if(act==='rooms'){ const rs=roomsOf(m); if(!rs.length){ toast('방 나누기로 그린 방이 없어요. ④ 방 나누기에서 먼저 그리거나, ▭ 공간으로 새로 그리세요.'); return } const pal=['#4f8fd6','#e0a33b','#5bb07a','#d0675f','#9a7bd1','#3fb2b2','#c98a4b','#7c8ea3'];
+    for(const r of rs) (cur.zones||(cur.zones=[])).push({id:uid(),x:snap10(r.x/m.sx),y:snap10(r.y/m.sy),w:snap10(r.w/m.sx),h:snap10(r.h/m.sy),name:r.name,color:pal[(cur.zones||[]).length%pal.length],layer:$('#drawLayer').value});
+    save(); toast(`방 ${rs.length}개를 '${cur.name}'의 공간으로 불러왔어요. 끌어서 옮기고, 가장자리를 끌어 크기를 바꿔 보세요.`) }
+  else if(act==='ren'){ const nm=prompt('안 이름',cur.name); if(nm&&nm.trim()){ cur.name=nm.trim(); save() } }
+  else if(act==='del'){ if(m.plans.length<=1){ toast('안이 하나뿐이라 지울 수 없어요.'); return } if(!armed(b)) return; m.plans=m.plans.filter(p=>p!==cur); m.planSel=m.plans[0].id; save(); toast(`'${cur.name}'을(를) 지웠어요. (Ctrl+Z로 되돌리기)`) }
+  planBar(); drawInfo(); calOverlay() });
+function drawSVGcm(m0,l,S){ const m=planOf(m0); // S: cm→화면 좌표 변환, 반환 SVG 조각
+  let s=''; for(const o of (planOf(m).zones||[])) if(drawVis(o,l)){ const [x,y]=S(o), w=o.w*S.k, h=o.h*S.k, fs=Math.min(34,Math.max(14,Math.min(o.w,o.h)/6))*S.k; s+=`<rect class="dzone" x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${o.color};stroke:${o.color}"/><text class="dzname" x="${x+w/2}" y="${y+h/2-fs*.35}" font-size="${fs}">${esc(o.name)}</text><text class="dzarea" x="${x+w/2}" y="${y+h/2+fs*.75}" font-size="${fs*.62}">${(o.w*o.h/10000).toFixed(1)}㎡ · ${o.w/100}×${o.h/100}m</text>` }
+  for(const o of (planOf(m).walls||[])) if(drawVis(o,l)) s+=`<polyline class="dwall" points="${o.pts.map(q=>S(q).join(',')).join(' ')}" stroke-width="${S.k*o.t}"/>`;
+  for(const o of (planOf(m).doors||[])) if(drawVis(o,l)){ const [x,y]=S({x:o.x,y:o.y}); const w=o.w*S.k, h=o.h*S.k, r=o.hz?w:h; s+=`<rect class="ddoor" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+    s+=o.hz?`<path class="darc" d="M${x} ${y+h/2}L${x} ${y+h/2-r}A${r} ${r} 0 0 1 ${x+w} ${y+h/2}"/>`:`<path class="darc" d="M${x+w/2} ${y}L${x+w/2+r} ${y}A${r} ${r} 0 0 1 ${x+w/2} ${y+h}"/>` }
+  for(const o of (planOf(m).notes||[])) if(drawVis(o,l)){ const [x,y]=S(o); s+=`<text class="dnote" x="${x}" y="${y}" font-size="${32*S.k}">${esc(o.text)}</text>` }
+  return s }
 /* 도면 가리기: 끌어서 흰 네모, 가린 네모를 클릭하면 지움 */
 function cutRect(r,e){ // r에서 e 부분을 뺀 나머지 네모들
   const x1=Math.max(r.x,e.x), y1=Math.max(r.y,e.y), x2=Math.min(r.x+r.w,e.x+e.w), y2=Math.min(r.y+r.h,e.y+e.h); if(x1>=x2||y1>=y2) return [r];
@@ -2258,7 +2348,8 @@ calSvg.addEventListener('pointermove',e=>{ if(Cal.mode!=='rooms'||!Cal.poly||!Ca
 calSvg.addEventListener('dblclick',e=>{ if(Cal.mode==='rooms'&&Cal.poly&&Cal.poly.length>=3){ e.preventDefault(); finishPoly() } });
 $('#dlgCal').addEventListener('keydown',e=>{ if(Cal.mode!=='rooms'||!Cal.poly||!Cal.poly.length||e.target.closest('input')) return;
   if(e.key==='Enter'){ e.preventDefault(); finishPoly() } else if(e.key==='Backspace'){ e.preventDefault(); Cal.poly.pop(); if(!Cal.poly.length) Cal.poly=null; calOverlay() } });
-$('#dlgCal').addEventListener('cancel',e=>{ if(Cal.poly&&Cal.poly.length){ e.preventDefault(); Cal.poly=null; Cal.hover=null; calOverlay(); toast('그리던 방을 취소했어요.') } });
+$('#dlgCal').addEventListener('keydown',e=>{ if(Cal.mode!=='draw'||!Cal.wall||!Cal.wall.length||e.target.closest('input,select')) return; if(e.key==='Enter'){ e.preventDefault(); finishWall(false) } else if(e.key==='Backspace'){ e.preventDefault(); Cal.wall.pop(); if(!Cal.wall.length) Cal.wall=null; calOverlay() } });
+$('#dlgCal').addEventListener('cancel',e=>{ if(Cal.wall&&Cal.wall.length){ e.preventDefault(); Cal.wall=null; Cal.hover=null; calOverlay(); return } if(Cal.poly&&Cal.poly.length){ e.preventDefault(); Cal.poly=null; Cal.hover=null; calOverlay(); toast('그리던 방을 취소했어요.') } });
 $('#roomList').addEventListener('change',e=>{ const t=e.target; if(!t.dataset.roomname) return; const r=roomsOf(Cal.m).find(r=>r.id===t.dataset.roomname); if(r){ r.name=t.value.trim()||r.name; save(); calOverlay() } });
 $('#roomList').addEventListener('click',e=>{ const b=e.target.closest('[data-roomdel]'); if(!b) return; if(!armed(b)) return; Cal.m.rooms=roomsOf(Cal.m).filter(r=>r.id!==b.dataset.roomdel); save(); calRooms(); calOverlay() });
 calSvg.addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse'&&e.button!==0) return; CV.panStart(e,(moved,p)=>{ if(moved) return; const m=Cal.m; const q={x:clamp(p.x,0,m.w),y:clamp(p.y,0,m.h)};

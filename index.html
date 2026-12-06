@@ -248,7 +248,7 @@ button.num.zero{opacity:.35}
 #p2host #dlgCal{position:absolute;inset:0;display:block;width:auto;max-width:none;height:auto;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none}
 #p2host .dlg{height:100%;max-height:none;grid-template-rows:minmax(0,1fr) auto}
 #p2host .dh,#p2host [data-close]{display:none}
-#p2host .dbody.split{height:100%;grid-template-columns:1fr 330px}
+#p2host .dbody.split{height:100%;grid-template-columns:1fr 220px} #p2host .dbody.split>aside{padding:12px 10px}
 #p2host .calview{height:100%}
 .zgap{stroke:#e0473b;stroke-width:1.5;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none} .zgapt{fill:#c0392b;font-weight:700;font-family:'Malgun Gothic',sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;pointer-events:none}
 .dhandle{fill:#fff;stroke:#ff7a00;stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none}
@@ -806,7 +806,7 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
           <button class="btn primary" id="calApply">적용</button>
           <div id="calCopy"></div>
         </div>
-        <div data-pane="draw" hidden class="field" style="gap:9px"><p class="hint"><b>공간</b>: 빈 곳을 끌어 네모를 그려요. 이름은 공간 1, 2… 순서로 붙고 더블클릭해 바꿔요(넓이도 표시). 그린 공간은 <b>안쪽을 끌면 옮기고, 모서리·가장자리를 끌면 크기</b>가 바뀌어요. <b>Ctrl+D</b>(또는 Ctrl+C → Ctrl+V)로 복제해요. <b>▭ 공간</b> 도구로 그린 것을 <b>클릭하면 골라지고 Delete로 지워져요</b>(방향키로 10cm씩 옮기기). <b>더블클릭</b>하면 이름·글씨를 그 자리에서 고쳐요. <b>기존 방 불러오기</b>로 방 나누기의 방을 가져와 재구성할 수 있어요. <b>기존 벽 지우기</b>: 끌어서 지울 곳을 덮어요(이 안에서만). <b>새 벽</b>: 클릭할 때마다 꺾여요(선은 상하좌우, 10cm 단위). 더블클릭·Enter로 끝, 처음 점을 누르면 닫혀요. <b>문</b>: 벽을 따라 끌면 그만큼 뚫리고 문이 그려져요(단문·양문·개구부 선택). <b>글씨</b>: 클릭한 곳에 메모. <b>지우기</b>: 그린 것을 클릭. 화면 이동은 Ctrl+끌기.</p>
+        <div data-pane="draw" hidden class="field" style="gap:9px">
           <div id="planBar" class="actions" style="gap:4px;flex-wrap:wrap"></div>
           <div class="seg" id="drawTool"><button data-dt="zone" class="on">▭ 공간</button><button data-dt="erase" title="기존 도면의 벽·글씨를 이 안에서만 흰색으로 지워요">기존 벽 지우기</button><button data-dt="wall">새 벽</button><button data-dt="door">문</button><button data-dt="note">글씨</button><button data-dt="del">지우기</button></div>
           <label class="hint" style="display:flex;align-items:center;gap:6px">공간 벽 <select id="zoneWall" title="네모 공간 둘레에 벽을 이 두께로 그려요. 고른 공간에도 바로 적용돼요"><option value="0">벽 없음</option><option value="10">10cm</option><option value="15">15cm</option><option value="20">20cm</option><option value="30">30cm</option></select></label>

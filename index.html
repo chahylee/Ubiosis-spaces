@@ -2716,8 +2716,8 @@ function dselMove(dx,dy){ const o=dselObj(); if(!o) return; if(o.pts) o.pts.forE
 function dselSVG(m){ const o=dselObj(); if(!o) return ''; const k=CV.w/600, sx=m.sx, sy=m.sy;
   if(o.pts) return `<polyline class="dselhl" points="${o.pts.map(q=>(q.x*sx)+','+(q.y*sy)).join(' ')}" stroke-width="${(o.t+16)*sx}"/>`;
   if(o.w!=null){ let h=`<rect class="dselbox" x="${o.x*sx-4*k}" y="${o.y*sy-4*k}" width="${o.w*sx+8*k}" height="${o.h*sy+8*k}"/>`;
-    if(Cal.dsel.k==='doors'){ const r=7*k, hz=doorRot(o)%180===0; for(const f of [0,1]){ const hx=hz?o.x+o.w*f:o.x+o.w/2, hy=hz?o.y+o.h/2:o.y+o.h*f; h+=`<rect class="dhandle" x="${hx*sx-r}" y="${hy*sy-r}" width="${2*r}" height="${2*r}"/>` } }
-    if(Cal.dsel.k==='zones'||Cal.dsel.k==='erase'){ const r=7*k; for(const fx of [0,.5,1]) for(const fy of [0,.5,1]){ if(fx===.5&&fy===.5) continue; h+=`<rect class="dhandle" x="${(o.x+o.w*fx)*sx-r}" y="${(o.y+o.h*fy)*sy-r}" width="${2*r}" height="${2*r}"/>` } }
+    if(Cal.dsel.k==='doors'){ const r=1.75*k, hz=doorRot(o)%180===0; for(const f of [0,1]){ const hx=hz?o.x+o.w*f:o.x+o.w/2, hy=hz?o.y+o.h/2:o.y+o.h*f; h+=`<rect class="dhandle" x="${hx*sx-r}" y="${hy*sy-r}" width="${2*r}" height="${2*r}"/>` } }
+    if(Cal.dsel.k==='zones'||Cal.dsel.k==='erase'){ const r=1.75*k; for(const fx of [0,.5,1]) for(const fy of [0,.5,1]){ if(fx===.5&&fy===.5) continue; h+=`<rect class="dhandle" x="${(o.x+o.w*fx)*sx-r}" y="${(o.y+o.h*fy)*sy-r}" width="${2*r}" height="${2*r}"/>` } }
     return h }
   return `<circle class="dselbox" cx="${o.x*sx}" cy="${o.y*sy}" r="${50*sx}"/>` }
 /* 더블클릭: 첫 클릭에 그림이 다시 그려져 브라우저 dblclick이 안 오므로, 짧은 시간에 같은 곳을 두 번 누르면 직접 처리 */

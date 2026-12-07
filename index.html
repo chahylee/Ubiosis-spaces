@@ -2199,7 +2199,9 @@ function switchView(view){
 /* ---------- 공간 계획 탭: 축척 창의 ⑥ 공간 계획을 화면 전체에 그 자리에서 ---------- */
 function renderPlan2(){ const bar=$('#p2bar'); if(!bar) return; const ms=S.maps.filter(cal);
   if(!ms.length){ bar.innerHTML='<span class="hint">축척을 맞춘 도면이 없어요. 공간·도면에서 도면을 넣고 축척을 맞추세요.</span>'; return }
-  if(!UI.p2map||!M(UI.p2map)||!cal(M(UI.p2map))) UI.p2map=ms[0].id;
+  /* 처음 열 때 기본 도면: '8층 기본 사무실'(이름에 8층·기본·사무실이 들어간 것) → 없으면 8층 → 없으면 첫 도면 */
+  if(!UI.p2map||!M(UI.p2map)||!cal(M(UI.p2map))){ const lab=m=>(((P(m.placeId)||{}).name||'')+' '+(mapNm(m)||'')+' '+(m.name||'')).replace(/\s+/g,''); const score=m=>{ const t=lab(m); return (t.includes('8층')?4:0)+(t.includes('기본')?2:0)+(t.includes('사무실')?1:0) };
+    const best=[...ms].sort((a,b)=>score(b)-score(a))[0]; UI.p2map=(score(best)>=4?best:ms[0]).id }
   bar.innerHTML=`<label class="slotsel"><span class="sl">도면</span><select id="p2sel">${S.places.map(p=>ms.filter(m=>m.placeId===p.id).map(m=>`<option value="${m.id}" ${m.id===UI.p2map?'selected':''}>${esc(p.name)}${mapNm(m)?' › '+esc(mapNm(m)):''}</option>`).join('')).join('')}</select></label><span class="hint">휠 확대·축소 · Ctrl+끌기(또는 오른쪽 버튼) 이동 · Ctrl+Z 되돌리기 · 그린 공간·글씨를 클릭하면 그 자리에서 고쳐요</span>` }
 function p2Mount(){ const d=$('#dlgCal'), host=$('#p2host'); renderPlan2(); if(!UI.p2map) return; if(d.open&&d.parentElement!==host) d.close(); if(d.parentElement!==host) host.appendChild(d); document.body.classList.add('p2on'); openCal(UI.p2map); setCalMode('draw'); requestAnimationFrame(()=>{ CV.fit(0,0,Cal.m.w,Cal.m.h,.02); calBase() }) }
 function p2Unmount(){ const d=$('#dlgCal'); $$('.inlined').forEach(e=>e.parentNode&&e.parentNode.removeChild(e)); if(d.parentElement&&d.parentElement.id==='p2host'){ if(d.open) d.close(); document.body.appendChild(d) } document.body.classList.remove('p2on') }

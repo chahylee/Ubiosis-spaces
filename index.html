@@ -582,7 +582,7 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
 .added div{display:flex;gap:6px;align-items:center;color:var(--ok)}
 .calview{position:relative;height:min(66vh,660px);background:var(--soft)}
 #calSvg{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none}
-.calhint{position:absolute;left:12px;top:12px;right:12px;background:color-mix(in srgb,var(--raise) 92%,transparent);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:13px;pointer-events:none}
+.calhint[hidden]{display:none!important} .calhint{position:absolute;left:12px;top:12px;right:12px;background:color-mix(in srgb,var(--raise) 92%,transparent);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:13px;pointer-events:none}
 .zoomctl{position:absolute;right:12px;bottom:12px;display:flex;gap:4px}
 .radios{display:grid;gap:4px;font-size:13px;border:0;padding:0;margin:0}
 .radios legend{font-size:13px;margin-bottom:4px}
@@ -2500,7 +2500,7 @@ function calOverlay(){
   Cal.pts.forEach((p,i)=>{ if(i===Cal.selPt) s+=`<circle class="cdot sel" cx="${p.x}" cy="${p.y}" r="${11*k}"/>` });
   for(const p of Cal.pts) s+=`<circle class="cdot" cx="${p.x}" cy="${p.y}" r="${6*k}"/><path class="cline" d="M${p.x-10*k} ${p.y}H${p.x+10*k}M${p.x} ${p.y-10*k}V${p.y+10*k}"/>`;
   if(Cal.pts.length===2){ const[a,b]=Cal.pts; s+=`<line class="cline" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>` }
-  g.innerHTML=s;
+  g.innerHTML=s; $('#calHint').hidden=Cal.mode==='draw';
   if(Cal.mode==='scale'&&Cal.pts.length===2&&Cal.m&&Cal.m.calRef){ $('#calHint').textContent='지난번에 찍은 두 점이에요. 점을 끌거나 화살표 키로 조정하고 수정 적용을 누르세요. 새로 찍으려면 빈 곳을 클릭하세요.'; g.innerHTML=s; return }
   const hints={rooms:['방 모서리를 차례로 클릭해 둘레를 그리고(선은 상하좌우), 처음 점을 누르면 방이 완성돼요. 네모 방은 끌어서 그려도 돼요.'],draw:['손: 빈 곳 끌기 = 화면 이동, 그린 것 끌기 = 옮기기, 클릭 후 Delete = 지우기. 공간: 끌어서 네모(이름은 더블클릭으로). 기존 벽 지우기: 끌어서 덮기. 새 벽: 꺾을 곳마다 클릭 → 더블클릭·Enter로 끝. 문: 벽을 따라 끌기. 글씨: 클릭. 지우기: 그린 것 클릭.'],mask:['필요 없는 글씨나 선은 끌어서 흰 네모로 가리세요. 벽은 오른쪽 [크기로 벽 넣기]로 cm 크기를 넣어 만들 수 있어요.'],scale:['치수선의 한쪽 끝을 클릭하세요. 돋보기로 끝을 확인하며 찍으세요.','점선을 따라 다른 쪽 끝을 클릭하세요. 거의 수평·수직이면 자동으로 맞춰져요.','점을 끌거나 화살표 키(Shift: 10칸씩)로 미세 조정한 뒤, 실제 길이를 넣고 적용을 누르세요.'],origin:['모눈이 시작할 벽 모서리를 클릭하세요.'],check:['재고 싶은 치수선의 한쪽 끝을 클릭하세요.','다른 쪽 끝을 클릭하세요.','점을 끌거나 화살표 키로 미세 조정하면 길이가 바로 바뀌어요.']};
   const hs=hints[Cal.mode]; $('#calHint').textContent=hs[Math.min(Cal.pts.length,hs.length-1)];

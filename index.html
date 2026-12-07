@@ -2134,7 +2134,7 @@ async function exportPPT(){ const ps=pptPanels(); if(!ps.length){ toast(UI.view=
   if(SW/100>142.2||SH/100>142.2){ toast('도면이 너무 커서 PPT 한 장에 1/100로 넣을 수 없어요.'); return }
   const pp=new PptxGenJS(); pp.defineLayout({name:'PLAN',width:IN(SW),height:IN(SH)}); pp.layout='PLAN'; pp.title='유바이오시스 공간구성';
   const k=Math.min(6,3200/Math.max(SW,SH)); // 배경 그림 해상도 (px/cm)
-  for(const e of ps){ const slot=e.layer==='a'?'from':'to'; const ox=MG+(W-e.w)/2, oy=TOP+(H-e.h)/2; const sl=pp.addSlide(); sl.background={data:(await panelBg(e,SW,SH,k,ox,oy)).replace(/^data:/,'')};
+  for(const e of ps){ const slot=e.layer==='a'?'from':'to'; const ox=MG+(W-e.w)/2, oy=TOP+(H-e.h)/2; const sl=pp.addSlide(); /* 배경이 아니라 그림으로 넣어야 흑백·회색조 인쇄에서도 도면이 나옴 */ sl.addImage({data:(await panelBg(e,SW,SH,k,ox,oy)).replace(/^data:/,''),x:0,y:0,w:IN(SW),h:IN(SH),objectName:'도면'});
     const nm=`${P(e.m.placeId)?.name||''}${mapNm(e.m)?' › '+mapNm(e.m):''}${e.room?' › '+e.room.name:''}`; const ttl=`${nm} · ${e.layer==='a'?'변경 전':'변경 후'}`; sl.addNotes(`${ttl} · 축척 1/100 (실제 100cm = 1cm)`);
     sl.addText([{text:ttl,options:{bold:true,fontSize:Math.max(9,Math.min(20,TOP*.2835*.42))}},{text:`   축척 1/100 · 도면 ${fmt(e.w)}×${fmt(e.h)}cm`,options:{fontSize:Math.max(7,Math.min(12,TOP*.2835*.26)),color:'5D6763'}}],{x:IN(MG),y:IN(MG*.4),w:IN(W),h:IN(TOP-MG*.6),valign:'middle',fontFace:'Malgun Gothic',color:'1A201E',margin:0,objectName:'제목'});
     for(const u of [...S.units].sort((a,b)=>zOrd(a)-zOrd(b))){ const ps2=planSlot(u,slot); const pos=ps2&&slotPos(u,ps2); if(!pos||pos.mapId!==e.m.id) continue; const it=I(u.itemId); const[w,d]=dims(it,pos.rot||0); if(!inPanel(e,pos.x+w/2,pos.y+d/2)) continue;
@@ -2153,7 +2153,7 @@ async function exportPlanPPT(){ const m0=Cal.m, base=baseOf(m0); if(!m0||!cal(m0
   if(SW/100>142.2||SH/100>142.2){ toast('도면이 너무 커서 PPT 한 장에 1/100로 넣을 수 없어요.'); return }
   const pp=new PptxGenJS(); pp.defineLayout({name:'PLAN',width:IN(SW),height:IN(SH)}); pp.layout='PLAN'; pp.title='유바이오시스 공간구성 · 공간 계획';
   const k=Math.min(6,3200/Math.max(SW,SH)), keep=base.planSel, nm=`${P(base.placeId)?.name||''}${mapNm(base)?' › '+mapNm(base):''}`;
-  try{ for(const pl of pls){ base.planSel=pl.id; const e=makePanel(base,'*',Cal.l||'a',0,0); e.layer='all'; const sl=pp.addSlide(); sl.background={data:(await panelBg(e,SW,SH,k,MG,TOP)).replace(/^data:/,'')};
+  try{ for(const pl of pls){ base.planSel=pl.id; const e=makePanel(base,'*',Cal.l||'a',0,0); e.layer='all'; const sl=pp.addSlide(); /* 배경이 아니라 그림으로 넣어야 흑백·회색조 인쇄에서도 도면이 나옴 */ sl.addImage({data:(await panelBg(e,SW,SH,k,MG,TOP)).replace(/^data:/,''),x:0,y:0,w:IN(SW),h:IN(SH),objectName:'도면'});
       const ttl=`${nm} · ${pl.name}`; sl.addNotes(`${ttl} · 축척 1/100 (실제 100cm = 1cm)${pl.memo?'\n'+pl.memo:''}`);
       sl.addText([{text:ttl,options:{bold:true,fontSize:Math.max(9,Math.min(20,TOP*.2835*.42))}},{text:`   축척 1/100 · 도면 ${fmt(W)}×${fmt(H)}cm`,options:{fontSize:Math.max(7,Math.min(12,TOP*.2835*.26)),color:'5D6763'}}],{x:IN(MG),y:IN(MG*.4),w:IN(W),h:IN(TOP-MG*.6),valign:'middle',fontFace:'Malgun Gothic',color:'1A201E',margin:0,objectName:'제목'}) } }
   finally{ base.planSel=keep }

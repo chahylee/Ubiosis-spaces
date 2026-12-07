@@ -2114,7 +2114,7 @@ function pptPanels(){ // 배치판: 오른쪽(변경)에 체크한 화면 / 공�
 async function panelBg(e,W,H,k,ox=0,oy=0){ const m=e.m; const c=document.createElement('canvas'); c.width=Math.round(W*k); c.height=Math.round(H*k); const g=c.getContext('2d');
   g.fillStyle='#ffffff'; g.fillRect(0,0,c.width,c.height); g.translate(ox*k,oy*k); // 도면을 가운데로 (위쪽은 제목 자리)
   try{ const im=await loadImg(m.img); g.drawImage(im,e.cx*m.sx,e.cy*m.sy,e.w*m.sx,e.h*m.sy,0,0,e.w*k,e.h*k) }catch(_){}
-  g.fillStyle='#ffffff'; for(const o of (planOf(m).erase||[]).filter(o=>drawVis(o,e.layer))) g.fillRect((o.x-e.cx)*k,(o.y-e.cy)*k,o.w*k,o.h*k);
+  g.fillStyle='#ffffff'; for(const o of [...baseArr(planOf(m),'erase'),...(planOf(m).erase||[])].filter(o=>drawVis(o,e.layer))) g.fillRect((o.x-e.cx)*k,(o.y-e.cy)*k,o.w*k,o.h*k);
   for(const q of (m.masks||[]).filter(q=>!q.c)) g.fillRect((q.x/m.sx-e.cx)*k,(q.y/m.sy-e.cy)*k,q.w/m.sx*k,q.h/m.sy*k); // 가린 곳
   const st=50; for(const [ax,len,g0,lim] of [['x',e.h,e.gx,e.w],['y',e.w,e.gy,e.h]]){ const c0=ax==='x'?e.cx:e.cy; let v=g0+Math.ceil((c0-g0)/st-1e-6)*st;
     for(;v<=c0+lim+.01;v+=st){ const i=Math.round((v-g0)/st); g.strokeStyle=i%2===0?'rgba(40,60,80,.32)':'rgba(40,60,80,.14)'; g.lineWidth=Math.max(1,k*(i%2===0?.6:.4)); const t=(v-c0)*k; g.beginPath(); if(ax==='x'){ g.moveTo(t,0); g.lineTo(t,len*k) } else { g.moveTo(0,t); g.lineTo(len*k,t) } g.stroke() } }
@@ -2145,6 +2145,21 @@ async function exportPPT(){ const ps=pptPanels(); if(!ps.length){ toast(UI.view=
          align:'center',valign:'middle',color:'1A201E',fontFace:'Malgun Gothic',margin:0,vert:vert?'vert270':'horz',fit:'none',objectName:name}) } }
   const dt=new Date(); const fname=`유바이오시스공간구성-${UI.view==='space'?(P(UI.focus)?.name||'공간')+'-'+((UI.wlayer||'a')==='b'?'변경후':'변경전'):'변경후'}-${dt.getFullYear()}${String(dt.getMonth()+1).padStart(2,'0')}${String(dt.getDate()).padStart(2,'0')}.pptx`;
   try{ const blob=await pp.write({outputType:'blob'}); await saveFile(fname,blob); toast(`PPT를 만들었어요 · ${ps.length}쪽 · 축척 1/100`) }catch(err){ console.error(err); toast('PPT를 만들지 못했어요.') } }
+/* 공간 계획 탭 PPT: 지금 보고 있는 안 하나를 1/100 축척 한 장으로. 공간·벽·문·글씨·지운 곳이 그려진 그대로 */
+async function exportPlanPPT(){ const m0=Cal.m, base=baseOf(m0); if(!m0||!cal(m0)){ toast('축척을 맞춘 도면이 없어요.'); return } ensurePlans(base); const pls=[planOf(base)];
+  toast('PPT를 만드는 중이에요…'); try{ await loadPptx() }catch(_){ toast('PPT 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.'); return }
+  const e0=makePanel(base,'*',Cal.l||'a',0,0); if(!e0){ toast('도면을 그리지 못했어요.'); return } const W=e0.w, H=e0.h, IN=cm=>cm/100/2.54;
+  const MG=Math.max(80,Math.min(250,Math.max(W,H)*.06)), TOP=MG+Math.max(90,Math.min(200,W*.07)), SW=W+MG*2, SH=H+TOP+MG;
+  if(SW/100>142.2||SH/100>142.2){ toast('도면이 너무 커서 PPT 한 장에 1/100로 넣을 수 없어요.'); return }
+  const pp=new PptxGenJS(); pp.defineLayout({name:'PLAN',width:IN(SW),height:IN(SH)}); pp.layout='PLAN'; pp.title='유바이오시스 공간구성 · 공간 계획';
+  const k=Math.min(6,3200/Math.max(SW,SH)), keep=base.planSel, nm=`${P(base.placeId)?.name||''}${mapNm(base)?' › '+mapNm(base):''}`;
+  try{ for(const pl of pls){ base.planSel=pl.id; const e=makePanel(base,'*',Cal.l||'a',0,0); e.layer='all'; const sl=pp.addSlide(); sl.background={data:(await panelBg(e,SW,SH,k,MG,TOP)).replace(/^data:/,'')};
+      const ttl=`${nm} · ${pl.name}`; sl.addNotes(`${ttl} · 축척 1/100 (실제 100cm = 1cm)${pl.memo?'\n'+pl.memo:''}`);
+      sl.addText([{text:ttl,options:{bold:true,fontSize:Math.max(9,Math.min(20,TOP*.2835*.42))}},{text:`   축척 1/100 · 도면 ${fmt(W)}×${fmt(H)}cm`,options:{fontSize:Math.max(7,Math.min(12,TOP*.2835*.26)),color:'5D6763'}}],{x:IN(MG),y:IN(MG*.4),w:IN(W),h:IN(TOP-MG*.6),valign:'middle',fontFace:'Malgun Gothic',color:'1A201E',margin:0,objectName:'제목'}) } }
+  finally{ base.planSel=keep }
+  const dt=new Date(), fname=`유바이오시스공간계획-${((P(base.placeId)?.name||'도면')+'-'+pls[0].name).replace(/[\\/:*?"<>|]/g,'')}-${dt.getFullYear()}${String(dt.getMonth()+1).padStart(2,'0')}${String(dt.getDate()).padStart(2,'0')}.pptx`;
+  try{ const blob=await pp.write({outputType:'blob'}); await saveFile(fname,blob); toast(`'${pls[0].name}' PPT를 만들었어요 · 축척 1/100`) }catch(err){ console.error(err); toast('PPT를 만들지 못했어요.') } }
+document.addEventListener('click',e=>{ if(e.target.closest('[data-p2ppt]')) exportPlanPPT() });
 function itemsSpace(pid){
   const items=itemsOf(pid);
   let h=`<div class="tblwrap"><table><thead><tr><th></th><th style="min-width:160px">가구 이름</th><th>종류</th><th>신규</th><th class="n">가로</th><th class="n">세로</th><th class="n">높이</th><th class="n">수량</th><th>번호별 상태</th><th></th></tr></thead><tbody>`;
@@ -2254,7 +2269,7 @@ function renderPlan2(){ const bar=$('#p2bar'); if(!bar) return; const ms=S.maps.
   /* 처음 열 때 기본 도면: '8층 기본 사무실'(이름에 8층·기본·사무실이 들어간 것) → 없으면 8층 → 없으면 첫 도면 */
   if(!UI.p2map||!M(UI.p2map)||!cal(M(UI.p2map))){ const lab=m=>(((P(m.placeId)||{}).name||'')+' '+(mapNm(m)||'')+' '+(m.name||'')).replace(/\s+/g,''); const score=m=>{ const t=lab(m); return (t.includes('8층')?4:0)+(t.includes('기본')?2:0)+(t.includes('사무실')?1:0) };
     const best=[...ms].sort((a,b)=>score(b)-score(a))[0]; UI.p2map=(score(best)>=4?best:ms[0]).id }
-  bar.innerHTML=`<label class="slotsel"><span class="sl">도면</span><select id="p2sel">${S.places.map(p=>ms.filter(m=>m.placeId===p.id).map(m=>`<option value="${m.id}" ${m.id===UI.p2map?'selected':''}>${esc(p.name)}${mapNm(m)?' › '+esc(mapNm(m)):''}</option>`).join('')).join('')}</select></label><span class="hint">휠 확대·축소 · Ctrl+끌기(또는 오른쪽 버튼) 이동 · Ctrl+Z 되돌리기 · 그린 공간·글씨를 클릭하면 그 자리에서 고쳐요</span>` }
+  bar.innerHTML=`<label class="slotsel"><span class="sl">도면</span><select id="p2sel">${S.places.map(p=>ms.filter(m=>m.placeId===p.id).map(m=>`<option value="${m.id}" ${m.id===UI.p2map?'selected':''}>${esc(p.name)}${mapNm(m)?' › '+esc(mapNm(m)):''}</option>`).join('')).join('')}</select></label><button class="btn small" data-p2ppt title="지금 보고 있는 안을 1/100 축척 PPT로">📥 이 안 PPT 받기</button><span class="hint">휠 확대·축소 · Ctrl+끌기(또는 오른쪽 버튼) 이동 · Ctrl+Z 되돌리기 · 그린 공간·글씨를 클릭하면 그 자리에서 고쳐요</span>` }
 function p2Mount(){ const d=$('#dlgCal'), host=$('#p2host'); renderPlan2(); if(!UI.p2map) return; if(d.open&&d.parentElement!==host) d.close(); if(d.parentElement!==host) host.appendChild(d); document.body.classList.add('p2on'); openCal(UI.p2map); setCalMode('draw'); requestAnimationFrame(()=>{ CV.fit(0,0,Cal.m.w,Cal.m.h,.02); calBase() }) }
 function p2Unmount(){ const d=$('#dlgCal'); $$('.inlined').forEach(e=>e.parentNode&&e.parentNode.removeChild(e)); if(d.parentElement&&d.parentElement.id==='p2host'){ if(d.open) d.close(); document.body.appendChild(d) } document.body.classList.remove('p2on') }
 document.addEventListener('change',e=>{ if(e.target.id!=='p2sel') return; UI.p2map=e.target.value; openCal(UI.p2map); setCalMode('draw'); requestAnimationFrame(()=>{ CV.fit(0,0,Cal.m.w,Cal.m.h,.02); calBase() }) });

@@ -2621,16 +2621,25 @@ calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.po
   const m=Cal.m, inv=calSvg.getScreenCTM().inverse(), p0=CV.pt(e,inv), sx=e.clientX, sy=e.clientY, tool=Cal.drawTool||'hand'; let drag=false; try{calSvg.setPointerCapture(e.pointerId)}catch(_){}
   const c0=drawPt(p0);
   const onDoor=tool==='door'&&(h=>h&&h[0]==='doors')(drawHit({x:p0.x/m.sx,y:p0.y/m.sy}));
-  if(tool==='zone'||tool==='hand'||onDoor){ const pc={x:p0.x/m.sx,y:p0.y/m.sy}, zs=planOf(m).zones||[], tol=Math.max(15,8*CV.w/(calSvg.getBoundingClientRect().width||1)/m.sx);
-    /* 벽·문·글씨·지운 곳은 공간보다 위에 그려지므로 먼저 잡힘 */ const hh=drawHit(pc); if(hh&&hh[0]!=='zones'){ const o=planOf(m)[hh[0]][hh[1]]; Cal.dsel={k:hh[0],id:o.id}; const o0=JSON.parse(JSON.stringify(o)); let moved=false;
-      const dhz=hh[0]==='doors'&&doorRot(o)%180===0, dEnd=hh[0]!=='doors'?0:dhz?(Math.abs(pc.x-o.x)<=tol?-1:Math.abs(pc.x-(o.x+o.w))<=tol?1:0):(Math.abs(pc.y-o.y)<=tol?-1:Math.abs(pc.y-(o.y+o.h))<=tol?1:0);
+  if(tool==='zone'||tool==='hand'||onDoor){ const pc={x:p0.x/m.sx,y:p0.y/m.sy}, zs=planOf(m).zones||[], tol=Math.max(20,12*CV.w/(calSvg.getBoundingClientRect().width||1)/m.sx);
+    /* 공간 가장자리(벽 두께 포함)를 먼저 찾음: 고른 공간 → 위에 그린 공간 순. 가장자리를 잡으면 크기 바꾸기가 우선 */
+    const zEdge=z=>{ const t=tol+(z.wall||0); if(pc.x<z.x-tol||pc.x>z.x+z.w+tol||pc.y<z.y-tol||pc.y>z.y+z.h+tol) return null;
+      const dl=pc.x-z.x, dr=z.x+z.w-pc.x, dt=pc.y-z.y, db=z.y+z.h-pc.y; let L=dl>=-tol&&dl<=t, R=dr>=-tol&&dr<=t, T=dt>=-tol&&dt<=t, B=db>=-tol&&db<=t;
+      if(L&&R){ L=Math.abs(dl)<=Math.abs(dr); R=!L } if(T&&B){ T=Math.abs(dt)<=Math.abs(db); B=!T } return L||R||T||B?{z,L,R,T,B}:null };
+    const zOrder=[...zs].reverse(); if(Cal.dsel&&Cal.dsel.k==='zones'){ const sz=zs.find(z=>z.id===Cal.dsel.id); if(sz){ zOrder.splice(zOrder.indexOf(sz),1); zOrder.unshift(sz) } }
+    let zPick=null; for(const z of zOrder){ const r=zEdge(z); if(r){ zPick=r; break } }
+    /* 벽·문·글씨·지운 곳은 공간보다 위에 그려지므로 먼저 잡힘(단, 문이 열리는 부채꼴보다 공간 가장자리가 우선) */ let hh=drawHit(pc);
+    if(hh&&zPick&&hh[0]==='doors'){ const d=planOf(m).doors[hh[1]]; if(!(pc.x>=d.x-5&&pc.x<=d.x+d.w+5&&pc.y>=d.y-5&&pc.y<=d.y+d.h+5)) hh=null }
+    if(hh&&zPick&&hh[0]==='erase') hh=null;
+    if(hh&&hh[0]!=='zones'){ const o=planOf(m)[hh[0]][hh[1]]; Cal.dsel={k:hh[0],id:o.id}; const o0=JSON.parse(JSON.stringify(o)); let moved=false;
+      const dhz=hh[0]==='doors'&&doorRot(o)%180===0, dL=dhz?o.w:o.h, et=Math.max(tol,dL*.2), dEnd=hh[0]!=='doors'?0:dhz?(Math.abs(pc.x-o.x)<=et?-1:Math.abs(pc.x-(o.x+o.w))<=et?1:0):(Math.abs(pc.y-o.y)<=et?-1:Math.abs(pc.y-(o.y+o.h))<=et?1:0);
       const mv3=ev=>{ if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5) return; moved=true; const c=drawPt(CV.pt(ev,inv)), dx=c.x-c0.x, dy=c.y-c0.y;
         if(dEnd){ /* 문 끝을 끌면 길이 바꾸기 */ if(dhz){ if(dEnd<0){ o.x=Math.min(o0.x+dx,o0.x+o0.w-30); o.w=o0.x+o0.w-o.x } else o.w=Math.max(30,o0.w+dx) } else { if(dEnd<0){ o.y=Math.min(o0.y+dy,o0.y+o0.h-30); o.h=o0.y+o0.h-o.y } else o.h=Math.max(30,o0.h+dy) } calOverlay(); return }
         if(o.pts) o.pts.forEach((q,i)=>{ q.x=o0.pts[i].x+dx; q.y=o0.pts[i].y+dy }); else { o.x=o0.x+dx; o.y=o0.y+dy } calOverlay() };
       const up3=()=>{ calSvg.removeEventListener('pointermove',mv3); calSvg.removeEventListener('pointerup',up3); if(moved) save(); calOverlay() };
       calSvg.addEventListener('pointermove',mv3); calSvg.addEventListener('pointerup',up3); calOverlay(); return } 
-    for(let i=zs.length-1;i>=0;i--){ const z=zs[i]; if(pc.x<z.x-tol||pc.x>z.x+z.w+tol||pc.y<z.y-tol||pc.y>z.y+z.h+tol) continue;
-      const L=Math.abs(pc.x-z.x)<=tol, R=Math.abs(pc.x-(z.x+z.w))<=tol, T=Math.abs(pc.y-z.y)<=tol, B=Math.abs(pc.y-(z.y+z.h))<=tol, inside=pc.x>z.x&&pc.x<z.x+z.w&&pc.y>z.y&&pc.y<z.y+z.h; if(!(L||R||T||B||inside)) continue;
+    if(!zPick){ const zi=zOrder.find(z=>pc.x>z.x&&pc.x<z.x+z.w&&pc.y>z.y&&pc.y<z.y+z.h); if(zi) zPick={z:zi,L:false,R:false,T:false,B:false} }
+    if(zPick){ const z=zPick.z, L=zPick.L, R=zPick.R, T=zPick.T, B=zPick.B;
       const z0={...z}, edge=L||R||T||B; let moved=false; // 가장자리 끌기 = 크기, 안쪽 끌기 = 옮기기, 그냥 클릭 = 이름 바꾸기
       const mv2=ev=>{ if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5) return; moved=true; const c=drawPt(CV.pt(ev,inv)), dx=c.x-c0.x, dy=c.y-c0.y;
         if(!edge){ z.x=z0.x+dx; z.y=z0.y+dy } else { if(L){ z.x=Math.min(z0.x+dx,z0.x+z0.w-20); z.w=z0.x+z0.w-z.x } if(R) z.w=Math.max(20,z0.w+dx); if(T){ z.y=Math.min(z0.y+dy,z0.y+z0.h-20); z.h=z0.y+z0.h-z.y } if(B) z.h=Math.max(20,z0.h+dy) } Cal.zgaps=zoneGaps(m,z); calOverlay() };
@@ -2707,8 +2716,8 @@ function dselMove(dx,dy){ const o=dselObj(); if(!o) return; if(o.pts) o.pts.forE
 function dselSVG(m){ const o=dselObj(); if(!o) return ''; const k=CV.w/600, sx=m.sx, sy=m.sy;
   if(o.pts) return `<polyline class="dselhl" points="${o.pts.map(q=>(q.x*sx)+','+(q.y*sy)).join(' ')}" stroke-width="${(o.t+16)*sx}"/>`;
   if(o.w!=null){ let h=`<rect class="dselbox" x="${o.x*sx-4*k}" y="${o.y*sy-4*k}" width="${o.w*sx+8*k}" height="${o.h*sy+8*k}"/>`;
-    if(Cal.dsel.k==='doors'){ const r=5*k, hz=doorRot(o)%180===0; for(const f of [0,1]){ const hx=hz?o.x+o.w*f:o.x+o.w/2, hy=hz?o.y+o.h/2:o.y+o.h*f; h+=`<rect class="dhandle" x="${hx*sx-r}" y="${hy*sy-r}" width="${2*r}" height="${2*r}"/>` } }
-    if(Cal.dsel.k==='zones'||Cal.dsel.k==='erase'){ const r=5*k; for(const fx of [0,.5,1]) for(const fy of [0,.5,1]){ if(fx===.5&&fy===.5) continue; h+=`<rect class="dhandle" x="${(o.x+o.w*fx)*sx-r}" y="${(o.y+o.h*fy)*sy-r}" width="${2*r}" height="${2*r}"/>` } }
+    if(Cal.dsel.k==='doors'){ const r=7*k, hz=doorRot(o)%180===0; for(const f of [0,1]){ const hx=hz?o.x+o.w*f:o.x+o.w/2, hy=hz?o.y+o.h/2:o.y+o.h*f; h+=`<rect class="dhandle" x="${hx*sx-r}" y="${hy*sy-r}" width="${2*r}" height="${2*r}"/>` } }
+    if(Cal.dsel.k==='zones'||Cal.dsel.k==='erase'){ const r=7*k; for(const fx of [0,.5,1]) for(const fy of [0,.5,1]){ if(fx===.5&&fy===.5) continue; h+=`<rect class="dhandle" x="${(o.x+o.w*fx)*sx-r}" y="${(o.y+o.h*fy)*sy-r}" width="${2*r}" height="${2*r}"/>` } }
     return h }
   return `<circle class="dselbox" cx="${o.x*sx}" cy="${o.y*sy}" r="${50*sx}"/>` }
 /* 더블클릭: 첫 클릭에 그림이 다시 그려져 브라우저 dblclick이 안 오므로, 짧은 시간에 같은 곳을 두 번 누르면 직접 처리 */

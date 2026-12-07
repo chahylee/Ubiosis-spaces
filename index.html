@@ -2591,11 +2591,17 @@ function finishWall(close){ const m=Cal.m, P2=Cal.wall; Cal.wall=null; Cal.hover
   if(close&&P2.length>=3){ const a=P2[P2.length-1], f=P2[0]; if(a.x!==f.x&&a.y!==f.y) P2.push({x:a.x,y:f.y}); P2.push({...f}) }
   const wo={id:uid(),pts:P2,t:+$('#drawThick').value||15,layer:$('#drawLayer').value}; (planOf(m).walls||(planOf(m).walls=[])).push(wo); Cal.dsel={k:'walls',id:wo.id}; toHand(); save(); drawInfo(); calOverlay() }
 function segDist(p,a,b){ const dx=b.x-a.x, dy=b.y-a.y, L=dx*dx+dy*dy; let t=L?((p.x-a.x)*dx+(p.y-a.y)*dy)/L:0; t=clamp(t,0,1); return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy)) }
+/* 문이 열리는 부채꼴 쪽을 눌러도 그 문이 잡히게 */
+function doorSwingHit(o,pc){ if(o.kind==='open') return false; const rot=doorRot(o), hz=rot%180===0, L=(hz?o.w:o.h)/(o.kind==='double'?2:1), cx=o.x+o.w/2, cy=o.y+o.h/2;
+  if(rot===0) return pc.x>=o.x&&pc.x<=o.x+o.w&&pc.y>=cy-L&&pc.y<=cy;
+  if(rot===180) return pc.x>=o.x&&pc.x<=o.x+o.w&&pc.y>=cy&&pc.y<=cy+L;
+  if(rot===90) return pc.y>=o.y&&pc.y<=o.y+o.h&&pc.x>=cx&&pc.x<=cx+L;
+  return pc.y>=o.y&&pc.y<=o.y+o.h&&pc.x>=cx-L&&pc.x<=cx }
 function drawHit(pc){ const m=Cal.m; // pc: cm
   for(const [k,arr] of [['notes',planOf(m).notes],['doors',planOf(m).doors],['walls',planOf(m).walls],['zones',planOf(m).zones],['erase',planOf(m).erase]]) for(let i=(arr||[]).length-1;i>=0;i--){ const o=arr[i];
     if((k==='zones'||k==='erase')&&pc.x>=o.x&&pc.x<=o.x+o.w&&pc.y>=o.y&&pc.y<=o.y+o.h) return [k,i];
     if(k==='notes'&&Math.hypot(pc.x-o.x,pc.y-o.y)<60) return [k,i];
-    if(k==='doors'&&pc.x>=o.x-10&&pc.x<=o.x+o.w+10&&pc.y>=o.y-10&&pc.y<=o.y+o.h+10) return [k,i];
+    if(k==='doors'&&(pc.x>=o.x-10&&pc.x<=o.x+o.w+10&&pc.y>=o.y-10&&pc.y<=o.y+o.h+10||doorSwingHit(o,pc))) return [k,i];
     if(k==='walls'){ for(let j=1;j<o.pts.length;j++) if(segDist(pc,o.pts[j-1],o.pts[j])<=o.t/2+12) return [k,i] } }
   return null }
 calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.pointerType==='mouse'&&e.button!==0) return; e.stopImmediatePropagation(); e.preventDefault();

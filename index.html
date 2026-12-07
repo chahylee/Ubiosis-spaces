@@ -248,10 +248,19 @@ button.num.zero{opacity:.35}
 #p2host #dlgCal{position:absolute;inset:0;display:block;width:auto;max-width:none;height:auto;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none}
 #p2host .dlg{height:100%;max-height:none;grid-template-rows:minmax(0,1fr) auto}
 #p2host .dh,#p2host [data-close]{display:none}
-#p2host .dbody.split{height:100%;grid-template-columns:1fr 220px} #p2host .dbody.split>aside{padding:12px 10px}
+#p2host .dbody.split{height:100%;grid-template-columns:1fr 150px} #p2host .dbody.split>aside{padding:8px 6px;gap:8px;font-size:11px}
+/* 공간 계획 탭 오른쪽 창: 좁게, 글씨 작게 */
+#p2host aside button, #p2host aside .btn{font-size:11px!important;padding:3px 6px!important;min-height:0!important;line-height:1.3}
+#p2host aside .seg{gap:3px!important;flex-wrap:wrap}
+#p2host aside select{font-size:11px!important;padding:2px 3px!important;height:auto!important;min-height:0!important;max-width:100%;width:100%}
+#p2host aside label.hint{flex-direction:column;align-items:stretch!important;gap:2px!important;font-size:10.5px}
+#p2host aside .hint, #p2host aside .smeta{font-size:10.5px}
+#p2host aside .field{gap:6px!important}
+#p2host aside .actions{gap:3px!important}
 #p2host .calview{height:100%}
 .zgap{stroke:#e0473b;stroke-width:1.5;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none} .zgapt{fill:#c0392b;font-weight:700;font-family:'Malgun Gothic',sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;pointer-events:none}
 #calSvg.handt{cursor:grab} #calSvg.handt.panning{cursor:grabbing}
+#planMemo{width:100%;box-sizing:border-box;font:12px/1.45 'Malgun Gothic',sans-serif;resize:vertical;min-height:70px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--raise);color:var(--ink)}
 .dhandle{fill:#fff;stroke:#ff7a00;stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none}
 .dselbox{fill:none;stroke:#ff7a00;stroke-width:2.5;stroke-dasharray:6 4;vector-effect:non-scaling-stroke;pointer-events:none} .dselhl{fill:none;stroke:#ff7a00;stroke-opacity:.35;stroke-linecap:square;pointer-events:none}
 .vscope{color:var(--accent);font-weight:600}
@@ -814,7 +823,7 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
           <label class="hint" style="display:flex;align-items:center;gap:6px">문 종류 <select id="doorKind"><option value="single">단문 (한쪽)</option><option value="double">양문</option><option value="open">개구부 (문 없음)</option></select></label>
           <label class="hint" style="display:flex;align-items:center;gap:6px">벽 두께 <select id="drawThick"><option value="10">10cm</option><option value="15" selected>15cm</option><option value="20">20cm</option><option value="30">30cm</option></select></label>
           <label class="hint" style="display:flex;align-items:center;gap:6px">보이는 곳 <select id="drawLayer"><option value="b" selected>변경 후만 (새 계획)</option><option value="both">변경 전·후 모두</option><option value="a">변경 전만</option></select></label>
-          <div id="dselBar" class="actions" style="gap:4px"></div><div id="drawInfo" class="hint"></div><div class="actions"><button class="btn small" id="drawUndo" title="Ctrl+Z">↶ 되돌리기</button></div></div>
+          <div id="dselBar" class="actions" style="gap:4px"></div><div id="drawInfo" class="hint"></div><label class="hint" style="display:grid;gap:3px">이 안 메모<textarea id="planMemo" rows="5" placeholder="이 안에 대한 메모 (안마다 따로 저장)"></textarea></label><div class="actions"><button class="btn small" id="drawUndo" title="Ctrl+Z">↶ 되돌리기</button></div></div>
         <div data-pane="mask" hidden class="field" style="gap:10px"><p class="hint">도면에 적힌 필요 없는 글씨나 선을 <b>끌어서</b> 흰 네모로 가리세요. 새 벽은 <b>■ 색 네모</b>를 고르고(색은 아래에서 고를 수 있어요, 기본 검은색) 가늘고 길게 끌어 그리면 돼요. 모눈은 그 위에 그대로 보여요. <b>✂ 일부 지우기</b>로 끌면 그 부분만 다시 보이고, 흰 네모는 <b>클릭</b>하면 지워지고, 색 네모(벽)는 클릭하면 선택돼서 끌어 옮기거나 지울 수 있어요. 도면 이동은 Ctrl+끌기(또는 마우스 오른쪽 버튼 끌기).</p><div class="seg" id="maskMode"><button data-mm="add" class="on">▢ 흰색 가리기</button><button data-mm="black">■ 색 네모(벽)</button><button data-mm="erase">✂ 일부 지우기</button></div><label class="hint" style="display:flex;align-items:center;gap:6px">색 네모 색 <input type="color" id="maskColor" value="#222222" style="width:42px;height:24px;padding:0;border:1px solid var(--line);border-radius:5px"></label>
           <div class="wallbox"><b>크기로 벽 넣기</b><span class="hint">가로·세로를 cm로 넣고 [벽 넣기]를 누르면 화면 가운데에 생겨요. 끌어서 옮기고, 방향키로 1cm씩(Shift: 10cm) 움직여요. [자 넣기]는 같은 크기의 테스터 자를 넣어요(세로를 비우면 선). 자도 끌어서 옮길 수 있어요.</span>
           <div class="trow2"><input id="mW" type="number" inputmode="decimal" min="1" placeholder="가로 cm" aria-label="벽 가로 cm"><input id="mH" type="number" inputmode="decimal" min="1" placeholder="세로 cm" aria-label="벽 세로 cm"><button class="btn small primary" id="mAdd">벽 넣기</button><button class="btn small" id="mTst" title="같은 크기의 테스터 자를 넣어요 (세로를 비우면 선)">자 넣기</button></div>
@@ -2581,9 +2590,12 @@ const cmToClient=(m,x,y)=>{ const q=new DOMPoint(x*m.sx,y*m.sy).matrixTransform(
 const PKEYS=['zones','walls','doors','notes','erase']; // erase: 이 안에서만 기존 도면을 흰색으로 지운 곳
 function planOf(m){ const ps=m&&m.plans; if(ps&&ps.length) return ps.find(p=>p.id===m.planSel)||ps[0]; return m||{} }
 function ensurePlans(m){ if(m.plans&&m.plans.length) return; const p={id:uid(),name:'1안'}; for(const k of PKEYS){ p[k]=m[k]||[]; delete m[k] } m.plans=[p]; m.planSel=p.id }
-function planBar(){ const m=Cal.m, el=$('#planBar'); if(!el||!m) return; const ps=m.plans||[], cur=planOf(m);
+/* 안(1안·2안…)마다 메모: pl.memo */
+function planMemoUI(pl){ const t=$('#planMemo'); if(!t||!pl) return; if(document.activeElement!==t) t.value=pl.memo||''; t.readOnly=!!pl.locked; t.title=pl.locked?'확정된 안이라 메모도 고칠 수 없어요':'' }
+let planMemoT=null; document.addEventListener('input',e=>{ if(e.target.id!=='planMemo'||!Cal.m) return; const pl=planOf(Cal.m); if(pl.locked) return; pl.memo=e.target.value; clearTimeout(planMemoT); planMemoT=setTimeout(save,600) });
+function planBar(){ const m=Cal.m, el=$('#planBar'); if(!el||!m) return; const ps=m.plans||[], cur=planOf(m); planMemoUI(cur);
   el.innerHTML=`<select id="planSel" aria-label="계획안">${ps.map(p=>`<option value="${p.id}" ${p===cur?'selected':''}>${esc(p.name)}</option>`).join('')}</select><button class="btn small" data-plan="copy" title="지금 안을 복사해 다음 안으로">＋ 복사해 새 안</button><button class="btn small" data-plan="new">＋ 빈 안</button><button class="btn small" data-plan="rooms" title="방 나누기로 그린 방을 이 안의 공간으로 가져와요">기존 방 불러오기</button><button class="btn small" data-plan="ren">이름</button><button class="btn small" data-plan="del">삭제</button><button class="btn small ${cur.locked?'primary':''}" data-plan="lock" title="확정하면 이 안은 고칠 수 없고 수정선도 안 보여요">${cur.locked?'🔓 확정 풀기':'🔒 확정'}</button><button class="btn small" data-plan="bake" title="지운 곳·새 벽·문·가리기를 도면 그림에 합쳐서 처음부터 이랬던 것처럼 만들어요">📌 도면으로 굳히기</button>${cur.locked?'<span class="hint" style="width:100%">🔒 확정된 안이에요. 고치려면 [＋ 복사해 새 안] 또는 [확정 풀기]</span>':''}` }
-function drawInfo(){ const m=Cal.m; const el=$('#drawInfo'); if(!el||!m) return; const er=(planOf(m).erase||[]).length, z=(planOf(m).zones||[]).length, n=(planOf(m).walls||[]).length, d=(planOf(m).doors||[]).length, t=(planOf(m).notes||[]).length; el.textContent=er||z||n||d||t?`공간 ${z} · 새 벽 ${n} · 문 ${d} · 글씨 ${t} · 지운 곳 ${er}`:'아직 그린 것이 없어요.' }
+function drawInfo(){ const m=Cal.m; const el=$('#drawInfo'); if(!el||!m) return; planMemoUI(planOf(m)); const er=(planOf(m).erase||[]).length, z=(planOf(m).zones||[]).length, n=(planOf(m).walls||[]).length, d=(planOf(m).doors||[]).length, t=(planOf(m).notes||[]).length; el.textContent=er||z||n||d||t?`공간 ${z} · 새 벽 ${n} · 문 ${d} · 글씨 ${t} · 지운 곳 ${er}`:'아직 그린 것이 없어요.' }
 const snap10=v=>Math.round(v/10)*10;
 function drawPt(p){ const m=Cal.m; return {x:snap10(clamp(p.x,0,m.w)/m.sx),y:snap10(clamp(p.y,0,m.h)/m.sy)} } // 도면 픽셀 → cm(10cm 맞춤)
 function wallNext(q){ const P2=Cal.wall; if(!P2||!P2.length) return q; return orthoPt(P2[P2.length-1],q) }
@@ -2649,7 +2661,7 @@ calSvg.addEventListener('dblclick',e=>{ if(Cal.mode==='draw'&&Cal.wall&&Cal.wall
 $('#drawTool').onclick=e=>{ const b=e.target.closest('[data-dt]'); if(!b) return; Cal.drawTool=b.dataset.dt; calSvg.classList.toggle('handt',Cal.drawTool==='hand'); Cal.wall=null; Cal.dsel=null; $$('#drawTool button').forEach(x=>x.classList.toggle('on',x===b)); calOverlay() };
 $('#drawUndo').onclick=()=>undoStep(false);
 $('#zoneWall').addEventListener('change',e=>{ const o=dselObj(); if(o&&Cal.dsel.k==='zones'&&!planOf(Cal.m).locked){ o.wall=+e.target.value||0; save(); calOverlay() } });
-$('#planBar').addEventListener('change',e=>{ if(e.target.id!=='planSel') return; Cal.m.planSel=e.target.value; Cal.wall=null; Cal.dsel=null; save(); drawInfo(); calOverlay(); toast(`'${planOf(Cal.m).name}'을(를) 보고 있어요.`) });
+$('#planBar').addEventListener('change',e=>{ if(e.target.id!=='planSel') return; Cal.m.planSel=e.target.value; Cal.wall=null; Cal.dsel=null; planMemoUI(planOf(Cal.m)); save(); drawInfo(); calOverlay(); toast(`'${planOf(Cal.m).name}'을(를) 보고 있어요.`) });
 $('#planBar').addEventListener('click',e=>{ const b=e.target.closest('[data-plan]'); if(!b) return; const m=Cal.m; ensurePlans(m); const cur=planOf(m), act=b.dataset.plan;
   const nextName=()=>`${m.plans.length+1}안`;
   if(act==='copy'||act==='new'){ const p={id:uid(),name:nextName()}; for(const k of PKEYS) p[k]=act==='copy'?JSON.parse(JSON.stringify(cur[k]||[])):[]; m.plans.push(p); m.planSel=p.id; save(); toast(`'${p.name}'을(를) 만들었어요.${act==='copy'?' 앞 안을 복사했어요.':''}`) }

@@ -961,7 +961,13 @@ const COLLS=['places','maps','items','units','photos','versions'];
 const Cloud={locked:false,hidden:false,readErr:false,user:null,on:false,db:null,ready:false,docs:{},meta:{},last:{},lastMeta:'',dirty:false,pushing:false,again:false,pendingApply:false};
 function setSave(t){ const el=$('#saveState'); if(el) el.textContent=t }
 function stable(v){ if(Array.isArray(v)) return '['+v.map(stable).join(',')+']'; if(v&&typeof v==='object'){ return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}' } return JSON.stringify(v===undefined?null:v) }
-function docOf(coll,o,i){ const d=JSON.parse(JSON.stringify(o)); if(coll==='maps'||coll==='photos'){ delete d.img; d.imgV=o.imgV||null } if(coll==='maps'){ delete d.imgB; if(!o.imgBV) delete d.imgBV } if(coll==='places') d.order=i; delete d.id; return d }
+function docOf(coll,o,i){ const d=JSON.parse(JSON.stringify(o)); if(coll==='maps'||coll==='photos'){ delete d.img; d.imgV=o.imgV||null } if(coll==='maps'){ delete d.imgB; if(!o.imgBV) delete d.imgBV; delete d.plans; delete d.planSel } if(coll==='places') d.order=i; delete d.id; return d }
+/* 공간 계획안은 안마다 'plans' 문서 하나({도면id}~{안id})로 따로 저장 → 여러 사람이 다른 안을 동시에 그려도 서로 덮어쓰지 않음.
+   화면에 띄운 안(planSel)은 사람마다 따로(이 브라우저에 기억). 모든 안은 누구나 볼 수 있음 */
+function planDoc(m,pl,i){ const d=JSON.parse(JSON.stringify(pl)); delete d.id; d.mapId=m.id; d.planId=pl.id; d.ord=i; return d }
+function planSelPref(mid){ try{ return (JSON.parse(localStorage.getItem('mb-plansel')||'{}'))[mid]||null }catch(e){ return null } }
+function setPlanSelPref(mid,pid){ try{ const o=JSON.parse(localStorage.getItem('mb-plansel')||'{}'); o[mid]=pid; localStorage.setItem('mb-plansel',JSON.stringify(o)) }catch(e){} }
+Cloud.mapRewrite=new Set(); Cloud.planPushAll=new Set();
 const CHUNK=900000;
 async function uploadBlob(owner,v,data){ const n=Math.ceil(data.length/CHUNK)||1; for(let i=0;i<n;i++){ await Cloud.db.collection('blobs').doc(`${owner}_${v}_${i}`).set({owner,v,i,n,data:data.slice(i*CHUNK,(i+1)*CHUNK)}) } await Store.set('blob:'+v,data) }
 async function getBlob(owner,v){ if(!v) return null; const c=await Store.get('blob:'+v); if(c) return c; try{ const snap=await Cloud.db.collection('blobs').where('owner','==',owner).where('v','==',v).get(); const parts=snap.docs.map(d=>d.data()).sort((a,b)=>a.i-b.i); if(!parts.length) return null; const data=parts.map(p=>p.data).join(''); await Store.set('blob:'+v,data); return data }catch(e){ console.error(e); return null } }
@@ -972,16 +978,19 @@ async function cloudPush(){
     const ops=[], blobDel=[];
     for(const coll of COLLS){ const arr=S[coll]||[]; const last=Cloud.last[coll]||(Cloud.last[coll]=new Map()); const seen=new Set();
       for(let i=0;i<arr.length;i++){ const o=arr[i]; if((coll==='maps'||coll==='photos')&&o.img&&!o.imgV) o.imgV=uid(); const d=docOf(coll,o,i); const js=stable(d); seen.add(o.id);
-        const prev=last.get(o.id); if(prev===js) continue;
+        const prev=last.get(o.id); if(prev===js&&!(coll==='maps'&&Cloud.mapRewrite.has(o.id))) continue; if(coll==='maps') Cloud.mapRewrite.delete(o.id);
         if((coll==='maps'||coll==='photos')&&o.img){ const pv=prev?JSON.parse(prev).imgV:null; if(pv!==o.imgV){ await uploadBlob(o.id,o.imgV,o.img); if(pv) blobDel.push([o.id,o.imgV]) } }
         if(coll==='maps'){ const pb=prev?JSON.parse(prev).imgBV||null:null, nb=o.imgBV||null; if(pb!==nb){ if(nb&&o.imgB) await uploadBlob(o.id+'~b',nb,o.imgB); if(pb) blobDel.push([o.id+'~b',nb]) } } /* 변경 후 도면 그림 */
         ops.push(['set',coll,o.id,d]); last.set(o.id,js) }
       for(const id of [...last.keys()]) if(!seen.has(id)){ ops.push(['del',coll,id]); last.delete(id); if(coll==='maps'||coll==='photos') blobDel.push([id,null]); if(coll==='maps') blobDel.push([id+'~b',null]) } }
+    { const last=Cloud.last.plans||(Cloud.last.plans=new Map()); const seen=new Set();
+      for(const mp of S.maps||[]) (mp.plans||[]).forEach((pl,i)=>{ const id=mp.id+'~'+pl.id, d=planDoc(mp,pl,i), js=stable(d); seen.add(id); if(last.get(id)===js) return; ops.push(['set','plans',id,d]); last.set(id,js) });
+      for(const id of [...last.keys()]) if(!seen.has(id)){ ops.push(['del','plans',id]); last.delete(id) } Cloud.planPushAll.clear() }
     const m=stable(S.meta||{}); if(Cloud.lastMeta!==m){ ops.push(['set','meta','main',JSON.parse(JSON.stringify(S.meta||{}))]); Cloud.lastMeta=m }
     for(let i=0;i<ops.length;i+=400){ const b=Cloud.db.batch(); for(const op of ops.slice(i,i+400)){ const ref=Cloud.db.collection(op[1]).doc(op[2]); op[0]==='set'?b.set(ref,op[3]):b.delete(ref) } await b.commit() }
     for(const [owner,keep] of blobDel) deleteBlobs(owner,keep);
     setSave('저장됨 · 모두에게 공유 중');
-  }catch(e){ console.error(e); if(String(e&&e.code).includes('permission')){ setSave('잠김 · 보기 전용'); toast('수정 권한이 없어요. 관리자가 잠가 두었거나 사용 기간이 끝났어요.'); Cloud.pushing=false; Cloud.again=false; Cloud.dirty=false; for(const c of COLLS) Cloud.last[c]=new Map(); applyCloud(); return } setSave('저장 실패 · 인터넷 연결이나 Firebase 규칙을 확인하세요') }
+  }catch(e){ console.error(e); if(String(e&&e.code).includes('permission')){ setSave('잠김 · 보기 전용'); toast('수정 권한이 없어요. 관리자가 잠가 두었거나 사용 기간이 끝났어요.'); Cloud.pushing=false; Cloud.again=false; Cloud.dirty=false; for(const c of COLLS) Cloud.last[c]=new Map(); Cloud.last.plans=new Map(); applyCloud(); return } setSave('저장 실패 · 인터넷 연결이나 Firebase 규칙을 확인하세요') }
   Cloud.pushing=false; if(Cloud.again){ Cloud.again=false; return cloudPush() } Cloud.dirty=false; if(Cloud.pendingApply) applyCloud();
 }
 async function applyCloud(){
@@ -991,6 +1000,12 @@ async function applyCloud(){
   for(const coll of ['maps','photos']) for(const o of S2[coll]){ const prev=(S[coll]||[]).find(x=>x.id===o.id&&x.imgV===o.imgV&&x.img); o.img=prev?prev.img:await getBlob(o.id,o.imgV); if(!o.img&&coll==='maps') o.img=blankDataURL()
     if(coll==='maps'&&o.imgBV){ const pb=(S.maps||[]).find(x=>x.id===o.id&&x.imgBV===o.imgBV&&x.imgB); o.imgB=pb?pb.imgB:await getBlob(o.id+'~b',o.imgBV) } }
   if(Cloud.ready&&(Cloud.dirty||Cloud.pushing||UI.dragging)){ Cloud.pendingApply=true; return }
+  { const pd=[...(Cloud.docs.plans||new Map()).values()]; Cloud.mapRewrite=new Set(); Cloud.planPushAll=new Set();
+    for(const m of S2.maps){ const had=('plans' in m)||('planSel' in m); const mine=pd.filter(d=>d.mapId===m.id).sort((a,b)=>(a.ord??0)-(b.ord??0)).map(d=>{ const q={...d,id:d.planId}; delete q.mapId; delete q.planId; delete q.ord; return q });
+      if(mine.length) m.plans=mine; else if(Array.isArray(m.plans)&&m.plans.length) Cloud.planPushAll.add(m.id); else delete m.plans;
+      if(had) Cloud.mapRewrite.add(m.id);
+      delete m.planSel; const cur=(S.maps||[]).find(x=>x.id===m.id), sel=(cur&&cur.planSel)||planSelPref(m.id); if(sel&&(m.plans||[]).some(q=>q.id===sel)) m.planSel=sel; else if(m.plans&&m.plans.length) m.planSel=m.plans[0].id }
+    Cloud.last.plans=new Map(); for(const m of S2.maps) if(!Cloud.planPushAll.has(m.id)) (m.plans||[]).forEach((pl,i)=>Cloud.last.plans.set(m.id+'~'+pl.id,stable(planDoc(m,pl,i)))) }
   for(const coll of COLLS) Cloud.last[coll]=new Map(S2[coll].map((o,i)=>[o.id,stable(docOf(coll,o,i))]));
   Cloud.lastMeta=stable(S2.meta);
   const merge=(oldArr,newArr)=>{ const om=new Map((oldArr||[]).map(o=>[o.id,o])); return newArr.map(n=>{ const o=om.get(n.id); if(!o) return n; for(const k of Object.keys(o)) if(!(k in n)) delete o[k]; return Object.assign(o,n) }) };
@@ -1014,7 +1029,8 @@ function cloudStart(){
   return true;
 }
 function startListeners(){ if(Cloud.started) return; Cloud.started=true; setSave('불러오는 중…');
-  const pending=new Set([...COLLS,'meta']); const tick=k=>{ pending.delete(k); if(!pending.size) applyCloud() };
+  const pending=new Set([...COLLS,'meta','plans']); const tick=k=>{ pending.delete(k); if(!pending.size) applyCloud() };
+  Cloud.db.collection('plans').onSnapshot(snap=>{ Cloud.docs.plans=new Map(snap.docs.map(d=>[d.id,d.data()])); if(pending.size) tick('plans'); else if(!snap.metadata.hasPendingWrites) applyCloud() },e=>{ console.error(e); tick('plans') });
   for(const coll of COLLS) Cloud.db.collection(coll).onSnapshot(snap=>{ Cloud.docs[coll]=new Map(snap.docs.map(d=>[d.id,d.data()])); if(pending.size) tick(coll); else if(!snap.metadata.hasPendingWrites) applyCloud() },e=>{ console.error(e); if(String(e&&e.code).includes('permission')){ showGate('denied'); setSave('권한 없음') } else setSave('연결 오류 · 인터넷을 확인하세요') });
   Cloud.db.collection('meta').doc('main').onSnapshot(d=>{ Cloud.meta=d.exists?d.data():{}; if(pending.size) tick('meta') },e=>{ console.error(e); tick('meta') });
   Cloud.db.collection('settings').doc('lock').onSnapshot(d=>{ const x=d.exists?d.data():{}; Cloud.locked=!!x.locked; renderLock() },e=>console.error(e));
@@ -1108,7 +1124,7 @@ document.addEventListener('keydown',e=>{ if(!(e.ctrlKey||e.metaKey)||e.altKey) r
   if(e.target.closest&&e.target.closest(TEXTBOX)) return; e.preventDefault(); undoStep(k==='y'||(k==='z'&&e.shiftKey)) });
 function save(){
   if(UI.viewVer){ toast('지난 버전을 보는 중이라 저장되지 않아요. 위쪽 [현재로 돌아가기]를 누르세요.'); return }
-  if(Cloud.on&&!canEdit()){ toast('관리자가 수정을 잠가 두었어요. 보기만 할 수 있어요.'); clearTimeout(saveT); Cloud.dirty=false; for(const c of COLLS) Cloud.last[c]=new Map(); applyCloud(); return }
+  if(Cloud.on&&!canEdit()){ toast('관리자가 수정을 잠가 두었어요. 보기만 할 수 있어요.'); clearTimeout(saveT); Cloud.dirty=false; for(const c of COLLS) Cloud.last[c]=new Map(); Cloud.last.plans=new Map(); applyCloud(); return }
   trackUndo();
   if(Cloud.on){ Cloud.dirty=true; setSave('저장 중…'); clearTimeout(saveT); saveT=setTimeout(cloudPush,400); return }
   $('#saveState').textContent='저장 중…'; clearTimeout(saveT); saveT=setTimeout(async()=>{ const ok=await Store.set('state',S); $('#saveState').textContent=ok?'이 브라우저에 저장됨':'저장할 수 없음 (브라우저 저장 공간이 막혀 있어요)'; },350) }
@@ -1258,7 +1274,7 @@ function gridPath(e){
   return `<path class="g1" d="${d1}"/><path class="g2" d="${d2}"/>`;
 }
 const mcol=q=>q.c==='k'?'#222222':q.c;
-const planErase=(e)=>(planOf(e.m).erase||[]).filter(o=>drawVis(o,e.layer)).map(o=>`<rect class="pmask" x="${e.mx+o.x}" y="${e.my+o.y}" width="${o.w}" height="${o.h}"/>`).join(''); // 이 안에서 지운 기존 벽 (모눈 아래)
+const planErase=(e)=>[...baseArr(planOf(e.m),'erase'),...(planOf(e.m).erase||[])].filter(o=>drawVis(o,e.layer)).map(o=>`<rect class="pmask" x="${e.mx+o.x}" y="${e.my+o.y}" width="${o.w}" height="${o.h}"/>`).join(''); // 이 안에서 지운 기존 벽 (모눈 아래)
 const mrects=(e,blk)=>(e.m.masks||[]).filter(q=>!!q.c===blk).map(q=>`<rect class="pmask"${blk?` style="fill:${mcol(q)}"`:''} x="${e.mx+q.x/e.m.sx}" y="${e.my+q.y/e.m.sy}" width="${q.w/e.m.sx}" height="${q.h/e.m.sy}"/>`).join(''); // 흰 네모는 모눈 아래, 검은 네모(벽)는 모눈 위
 function panelSVG(e,i){
   const p=P(e.m.placeId); const tag=e.layer==='a'?'기존':'변경'; const c=cmOf(e.m);
@@ -2522,8 +2538,9 @@ function calOverlay(){
   const g=$('#calOvl'); if(!g) return; const k=CV.w/600, m=Cal.m; let s='';
   if(cal(m)&&Cal.mode==='origin'){ s+=`<path class="corigin" d="M${m.gx-14*k} ${m.gy}H${m.gx+14*k}M${m.gx} ${m.gy-14*k}V${m.gy+14*k}"/>` }
   for(const q of (m.masks||[])) s+=`<rect class="cmask${Cal.mode==='mask'?' on':''}"${q.c?` style="fill:${mcol(q)}"`:''} x="${q.x}" y="${q.y}" width="${q.w}" height="${q.h}"/>`;
+  if(cal(m)) for(const o of baseArr(planOf(m),'erase')) s+=`<rect class="cmask" x="${o.x*m.sx}" y="${o.y*m.sy}" width="${o.w*m.sx}" height="${o.h*m.sy}"/>`;
   if(cal(m)) for(const o of (planOf(m).erase||[])) s+=`<rect class="cmask${Cal.mode==='draw'&&Cal.drawTool==='erase'&&!planOf(m).locked?' on':''}" x="${o.x*m.sx}" y="${o.y*m.sy}" width="${o.w*m.sx}" height="${o.h*m.sy}"/>`;
-  { const wr=[...(m.masks||[]).filter(q=>!q.c).map(q=>[q.x,q.y,q.w,q.h]),...(cal(m)?(planOf(m).erase||[]).map(o=>[o.x*m.sx,o.y*m.sy,o.w*m.sx,o.h*m.sy]):[])]; // 흰색으로 덮은 곳에도 모눈이 보이게
+  { const wr=[...(m.masks||[]).filter(q=>!q.c).map(q=>[q.x,q.y,q.w,q.h]),...(cal(m)?[...baseArr(planOf(m),'erase'),...(planOf(m).erase||[])].map(o=>[o.x*m.sx,o.y*m.sy,o.w*m.sx,o.h*m.sy]):[])]; // 흰색으로 덮은 곳(지운 곳 포함)에도 모눈이 보이게 = 지운 곳은 모눈 아래
     if(wr.length&&Cal.gridD) s+=`<clipPath id="cwclip">${wr.map(r=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('')}</clipPath><path class="g2" d="${Cal.gridD}" clip-path="url(#cwclip)"/>` }
   { const Sp=q=>[q.x*m.sx,q.y*m.sy]; Sp.k=m.sx; if(cal(m)){ s+=drawSVGcm(m,'all',Object.assign(Sp,{k:m.sx})); if(Cal.mode==='draw') s+=dselSVG(m) } } dselBarUI();
   if(Cal.zgaps&&cal(m)) for(const g of Cal.zgaps){ const x1=g.x1*m.sx,y1=g.y1*m.sy,x2=g.x2*m.sx,y2=g.y2*m.sy; s+=`<line class="zgap" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="zgapt" x="${(x1+x2)/2+(y1===y2?0:6*k)}" y="${(y1+y2)/2-(y1===y2?6*k:0)}" font-size="${13*k}">${fmtLen(g.g)}</text>` }
@@ -2624,13 +2641,15 @@ function inlineEdit(x,y,val,ph,done,onEmpty){ const host=$('#dlgCal'); $$('.inli
 const cmToClient=(m,x,y)=>{ const q=new DOMPoint(x*m.sx,y*m.sy).matrixTransform(calSvg.getScreenCTM()); return [q.x,q.y] };
 /* 공간 계획안(1안·2안…): 도면마다 여러 안을 두고, 고른 안이 도면에 보임 */
 const PKEYS=['zones','walls','doors','notes','erase']; // erase: 이 안에서만 기존 도면을 흰색으로 지운 곳
+/* 이 안에서 굳힌 것(pl.base): 그림은 그대로 보이지만 고르거나 고칠 수 없음. 안마다 따로라 다른 안·원래 도면은 그대로 */
+const baseArr=(pl,k)=>(pl&&pl.base&&pl.base[k])||[];
 function planOf(m){ const ps=m&&m.plans; if(ps&&ps.length) return ps.find(p=>p.id===m.planSel)||ps[0]; return m||{} }
 function ensurePlans(m){ if(m.plans&&m.plans.length) return; const p={id:uid(),name:'1안'}; for(const k of PKEYS){ p[k]=m[k]||[]; delete m[k] } m.plans=[p]; m.planSel=p.id }
 /* 안(1안·2안…)마다 메모: pl.memo */
 function planMemoUI(pl){ const t=$('#planMemo'); if(!t||!pl) return; if(document.activeElement!==t) t.value=pl.memo||''; t.readOnly=!!pl.locked; t.title=pl.locked?'확정된 안이라 메모도 고칠 수 없어요':'' }
 let planMemoT=null; document.addEventListener('input',e=>{ if(e.target.id!=='planMemo'||!Cal.m) return; const pl=planOf(Cal.m); if(pl.locked) return; pl.memo=e.target.value; clearTimeout(planMemoT); planMemoT=setTimeout(save,600) });
 function planBar(){ const m=Cal.m, el=$('#planBar'); if(!el||!m) return; const ps=m.plans||[], cur=planOf(m); planMemoUI(cur);
-  el.innerHTML=`<select id="planSel" aria-label="계획안">${ps.map(p=>`<option value="${p.id}" ${p===cur?'selected':''}>${esc(p.name)}</option>`).join('')}</select><button class="btn small" data-plan="copy" title="지금 안을 복사해 다음 안으로">＋ 복사해 새 안</button><button class="btn small" data-plan="new">＋ 빈 안</button><button class="btn small" data-plan="rooms" title="방 나누기로 그린 방을 이 안의 공간으로 가져와요">기존 방 불러오기</button><button class="btn small" data-plan="ren">이름</button><button class="btn small" data-plan="del">삭제</button><button class="btn small ${cur.locked?'primary':''}" data-plan="lock" title="확정하면 이 안은 고칠 수 없고 수정선도 안 보여요">${cur.locked?'🔓 확정 풀기':'🔒 확정'}</button><button class="btn small" data-plan="bake" title="지운 곳·새 벽·문·가리기를 도면 그림에 합쳐서 처음부터 이랬던 것처럼 만들어요">📌 도면으로 굳히기</button>${cur.locked?'<span class="hint" style="width:100%">🔒 확정된 안이에요. 고치려면 [＋ 복사해 새 안] 또는 [확정 풀기]</span>':''}` }
+  el.innerHTML=`<select id="planSel" aria-label="계획안">${ps.map(p=>`<option value="${p.id}" ${p===cur?'selected':''}>${esc(p.name)}</option>`).join('')}</select><button class="btn small" data-plan="copy" title="지금 안을 복사해 다음 안으로">＋ 복사해 새 안</button><button class="btn small" data-plan="new">＋ 빈 안</button><button class="btn small" data-plan="rooms" title="방 나누기로 그린 방을 이 안의 공간으로 가져와요">기존 방 불러오기</button><button class="btn small" data-plan="ren">이름</button><button class="btn small" data-plan="del">삭제</button><button class="btn small ${cur.locked?'primary':''}" data-plan="lock" title="확정하면 이 안은 고칠 수 없고 수정선도 안 보여요">${cur.locked?'🔓 확정 풀기':'🔒 확정'}</button><button class="btn small" data-plan="bake" title="이 안의 지운 곳·새 벽·문을 도면처럼 고정해요(이 안에서만). 그 위에 계속 작업할 수 있어요">📌 도면으로 굳히기</button>${cur.locked?'<span class="hint" style="width:100%">🔒 확정된 안이에요. 고치려면 [＋ 복사해 새 안] 또는 [확정 풀기]</span>':''}` }
 function drawInfo(){ const m=Cal.m; const el=$('#drawInfo'); if(!el||!m) return; planMemoUI(planOf(m)); const er=(planOf(m).erase||[]).length, z=(planOf(m).zones||[]).length, n=(planOf(m).walls||[]).length, d=(planOf(m).doors||[]).length, t=(planOf(m).notes||[]).length; el.textContent=er||z||n||d||t?`공간 ${z} · 새 벽 ${n} · 문 ${d} · 글씨 ${t} · 지운 곳 ${er}`:'아직 그린 것이 없어요.' }
 const snap10=v=>Math.round(v/10)*10;
 function drawPt(p){ const m=Cal.m; return {x:snap10(clamp(p.x,0,m.w)/m.sx),y:snap10(clamp(p.y,0,m.h)/m.sy)} } // 도면 픽셀 → cm(10cm 맞춤)
@@ -2646,7 +2665,7 @@ function doorSwingHit(o,pc){ if(o.kind==='open') return false; const rot=doorRot
   if(rot===90) return pc.y>=o.y&&pc.y<=o.y+o.h&&pc.x>=cx&&pc.x<=cx+L;
   return pc.y>=o.y&&pc.y<=o.y+o.h&&pc.x>=cx-L&&pc.x<=cx }
 function drawHit(pc){ const m=Cal.m; // pc: cm
-  for(const [k,arr] of [['notes',planOf(m).notes],['doors',planOf(m).doors],['walls',planOf(m).walls],['zones',planOf(m).zones],['erase',planOf(m).erase]]) for(let i=(arr||[]).length-1;i>=0;i--){ const o=arr[i];
+  for(const [k,arr] of [['notes',planOf(m).notes],['doors',planOf(m).doors],['walls',planOf(m).walls],['zones',planOf(m).zones],['erase',(Cal.drawTool==='erase'||Cal.drawTool==='del')?planOf(m).erase:[]]]) for(let i=(arr||[]).length-1;i>=0;i--){ const o=arr[i];
     if((k==='zones'||k==='erase')&&pc.x>=o.x&&pc.x<=o.x+o.w&&pc.y>=o.y&&pc.y<=o.y+o.h) return [k,i];
     if(k==='notes'&&Math.hypot(pc.x-o.x,pc.y-o.y)<60) return [k,i];
     if(k==='doors'&&(pc.x>=o.x-10&&pc.x<=o.x+o.w+10&&pc.y>=o.y-10&&pc.y<=o.y+o.h+10||doorSwingHit(o,pc))) return [k,i];
@@ -2656,8 +2675,8 @@ calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.po
   if(Cal.m&&planOf(Cal.m).locked){ toast('확정된 안이라 고칠 수 없어요. [＋ 복사해 새 안]으로 복사하거나 [🔓 확정 풀기]를 누르세요.'); return }
   const m=Cal.m, inv=calSvg.getScreenCTM().inverse(), p0=CV.pt(e,inv), sx=e.clientX, sy=e.clientY, tool=Cal.drawTool||'hand'; let drag=false; try{calSvg.setPointerCapture(e.pointerId)}catch(_){}
   const c0=drawPt(p0);
-  const onDoor=tool==='door'&&(h=>h&&h[0]==='doors')(drawHit({x:p0.x/m.sx,y:p0.y/m.sy}));
-  if(tool==='zone'||tool==='hand'||onDoor){ const pc={x:p0.x/m.sx,y:p0.y/m.sy}, zs=planOf(m).zones||[], tol=Math.max(20,12*CV.w/(calSvg.getBoundingClientRect().width||1)/m.sx);
+  const onDoor=tool==='door'&&(h=>h&&h[0]==='doors')(drawHit({x:p0.x/m.sx,y:p0.y/m.sy})), onErase=tool==='erase'&&(h=>h&&h[0]==='erase')(drawHit({x:p0.x/m.sx,y:p0.y/m.sy}));
+  if(tool==='zone'||tool==='hand'||onDoor||onErase){ const pc={x:p0.x/m.sx,y:p0.y/m.sy}, zs=planOf(m).zones||[], tol=Math.max(20,12*CV.w/(calSvg.getBoundingClientRect().width||1)/m.sx);
     /* 공간 가장자리(벽 두께 포함)를 먼저 찾음: 고른 공간 → 위에 그린 공간 순. 가장자리를 잡으면 크기 바꾸기가 우선 */
     const zEdge=z=>{ const t=tol+(z.wall||0); if(pc.x<z.x-tol||pc.x>z.x+z.w+tol||pc.y<z.y-tol||pc.y>z.y+z.h+tol) return null;
       const dl=pc.x-z.x, dr=z.x+z.w-pc.x, dt=pc.y-z.y, db=z.y+z.h-pc.y; let L=dl>=-tol&&dl<=t, R=dr>=-tol&&dr<=t, T=dt>=-tol&&dt<=t, B=db>=-tol&&db<=t;
@@ -2666,7 +2685,7 @@ calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.po
     let zPick=null; for(const z of zOrder){ const r=zEdge(z); if(r){ zPick=r; break } }
     /* 벽·문·글씨·지운 곳은 공간보다 위에 그려지므로 먼저 잡힘(단, 문이 열리는 부채꼴보다 공간 가장자리가 우선) */ let hh=drawHit(pc);
     if(hh&&zPick&&hh[0]==='doors'){ const d=planOf(m).doors[hh[1]]; if(!(pc.x>=d.x-5&&pc.x<=d.x+d.w+5&&pc.y>=d.y-5&&pc.y<=d.y+d.h+5)) hh=null }
-    if(hh&&zPick&&hh[0]==='erase') hh=null;
+    if(hh&&zPick&&hh[0]==='erase'&&tool!=='erase') hh=null; if(onErase&&hh&&hh[0]==='erase') zPick=null;
     if(hh&&hh[0]!=='zones'){ const o=planOf(m)[hh[0]][hh[1]]; Cal.dsel={k:hh[0],id:o.id}; const o0=JSON.parse(JSON.stringify(o)); let moved=false;
       const dhz=hh[0]==='doors'&&doorRot(o)%180===0, dL=dhz?o.w:o.h, et=Math.max(tol,dL*.2), dEnd=hh[0]!=='doors'?0:dhz?(Math.abs(pc.x-o.x)<=et?-1:Math.abs(pc.x-(o.x+o.w))<=et?1:0):(Math.abs(pc.y-o.y)<=et?-1:Math.abs(pc.y-(o.y+o.h))<=et?1:0);
       const mv3=ev=>{ if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5) return; moved=true; const c=drawPt(CV.pt(ev,inv)), dx=c.x-c0.x, dy=c.y-c0.y;
@@ -2706,10 +2725,10 @@ calSvg.addEventListener('dblclick',e=>{ if(Cal.mode==='draw'&&Cal.wall&&Cal.wall
 $('#drawTool').onclick=e=>{ const b=e.target.closest('[data-dt]'); if(!b) return; Cal.drawTool=b.dataset.dt; calSvg.classList.toggle('handt',Cal.drawTool==='hand'); Cal.wall=null; Cal.dsel=null; $$('#drawTool button').forEach(x=>x.classList.toggle('on',x===b)); calOverlay() };
 $('#drawUndo').onclick=()=>undoStep(false);
 $('#zoneWall').addEventListener('change',e=>{ const o=dselObj(); if(o&&Cal.dsel.k==='zones'&&!planOf(Cal.m).locked){ o.wall=+e.target.value||0; save(); calOverlay() } });
-$('#planBar').addEventListener('change',e=>{ if(e.target.id!=='planSel') return; Cal.m.planSel=e.target.value; Cal.wall=null; Cal.dsel=null; planMemoUI(planOf(Cal.m)); save(); drawInfo(); calOverlay(); toast(`'${planOf(Cal.m).name}'을(를) 보고 있어요.`) });
+$('#planBar').addEventListener('change',e=>{ if(e.target.id!=='planSel') return; Cal.m.planSel=e.target.value; setPlanSelPref(Cal.m.id,Cal.m.planSel); Cal.wall=null; Cal.dsel=null; planMemoUI(planOf(Cal.m)); save(); drawInfo(); calOverlay(); toast(`'${planOf(Cal.m).name}'을(를) 보고 있어요.`) });
 $('#planBar').addEventListener('click',e=>{ const b=e.target.closest('[data-plan]'); if(!b) return; const m=Cal.m; ensurePlans(m); const cur=planOf(m), act=b.dataset.plan;
   const nextName=()=>`${m.plans.length+1}안`;
-  if(act==='copy'||act==='new'){ const p={id:uid(),name:nextName()}; for(const k of PKEYS) p[k]=act==='copy'?JSON.parse(JSON.stringify(cur[k]||[])):[]; m.plans.push(p); m.planSel=p.id; save(); toast(`'${p.name}'을(를) 만들었어요.${act==='copy'?' 앞 안을 복사했어요.':''}`) }
+  if(act==='copy'||act==='new'){ const p={id:uid(),name:nextName()}; for(const k of PKEYS) p[k]=act==='copy'?JSON.parse(JSON.stringify(cur[k]||[])):[]; m.plans.push(p); m.planSel=p.id; setPlanSelPref(m.id,p.id); save(); toast(`'${p.name}'을(를) 만들었어요.${act==='copy'?' 앞 안을 복사했어요.':''}`) }
   else if(act==='rooms'&&cur.locked){ toast('확정된 안이라 불러올 수 없어요.'); return }
   else if(act==='rooms'){ const rs=roomsOf(m); if(!rs.length){ toast('방 나누기로 그린 방이 없어요. ④ 방 나누기에서 먼저 그리거나, ▭ 공간으로 새로 그리세요.'); return } const pal=['#4f8fd6','#e0a33b','#5bb07a','#d0675f','#9a7bd1','#3fb2b2','#c98a4b','#7c8ea3'];
     for(const r of rs) (cur.zones||(cur.zones=[])).push({id:uid(),x:snap10(r.x/m.sx),y:snap10(r.y/m.sy),w:snap10(r.w/m.sx),h:snap10(r.h/m.sy),name:r.name,color:pal[(cur.zones||[]).length%pal.length],layer:$('#drawLayer').value});
@@ -2723,7 +2742,7 @@ $('#planBar').addEventListener('click',e=>{ const b=e.target.closest('[data-plan
 function dselObj(){ const d=Cal.dsel, m=Cal.m; if(!d||!m) return null; const arr=planOf(m)[d.k]||[]; const o=arr.find(x=>x.id===d.id); if(!o){ Cal.dsel=null; return null } return o }
 function zoneGaps(m,z){ const pl=planOf(m), W=m.w/m.sx, H=m.h/m.sy, ov=(a1,a2,b1,b2)=>Math.min(a2,b2)-Math.max(a1,b1); const out=[];
   const segs=[]; for(const o of (pl.zones||[])) if(o!==z) segs.push({x1:o.x,y1:o.y,x2:o.x+o.w,y2:o.y+o.h});
-  for(const w of (pl.walls||[])) for(let j=1;j<w.pts.length;j++){ const a=w.pts[j-1], b=w.pts[j], t=w.t/2; segs.push({x1:Math.min(a.x,b.x)-(a.x===b.x?t:0),y1:Math.min(a.y,b.y)-(a.y===b.y?t:0),x2:Math.max(a.x,b.x)+(a.x===b.x?t:0),y2:Math.max(a.y,b.y)+(a.y===b.y?t:0)}) }
+  for(const w of [...baseArr(pl,'walls'),...(pl.walls||[])]) for(let j=1;j<w.pts.length;j++){ const a=w.pts[j-1], b=w.pts[j], t=w.t/2; segs.push({x1:Math.min(a.x,b.x)-(a.x===b.x?t:0),y1:Math.min(a.y,b.y)-(a.y===b.y?t:0),x2:Math.max(a.x,b.x)+(a.x===b.x?t:0),y2:Math.max(a.y,b.y)+(a.y===b.y?t:0)}) }
   const best={r:{g:W-(z.x+z.w),m:z.y+z.h/2},l:{g:z.x,m:z.y+z.h/2},d:{g:H-(z.y+z.h),m:z.x+z.w/2},u:{g:z.y,m:z.x+z.w/2}};
   for(const b of segs){ const oy=ov(z.y,z.y+z.h,b.y1,b.y2), ox=ov(z.x,z.x+z.w,b.x1,b.x2);
     if(oy>0){ if(b.x1>=z.x+z.w-.5&&b.x1-(z.x+z.w)<best.r.g) best.r={g:b.x1-(z.x+z.w),m:Math.max(z.y,b.y1)+oy/2}; if(b.x2<=z.x+.5&&z.x-b.x2<best.l.g) best.l={g:z.x-b.x2,m:Math.max(z.y,b.y1)+oy/2} }
@@ -2774,22 +2793,17 @@ document.addEventListener('keydown',e=>{ if(!$('#dlgCal').open||Cal.mode!=='draw
   if(e.key==='Escape'){ Cal.dsel=null; calOverlay() } },true);
 /* 도면으로 굳히기: 도면 그림 + 가리기(⑤) + 이 안의 '기존 벽 지우기'·새 벽·문을 한 장의 그림으로 합쳐 도면 그림을 바꿈.
    축척·모눈·방·가구 위치는 그대로(그림 크기가 같음). 공간 이름·글씨는 계획안에 그대로 남음 */
-async function bakePlan(m0,pl){ const base=baseOf(m0), lb=Cal.l==='b'&&hasB(base), m=lb?viewOf(base,'b'):base; if(!cal(m)){ toast('축척을 먼저 맞춰 주세요.'); return } Cal.dsel=null; Cal.zgaps=null; calOverlay(); toast('도면 그림을 만드는 중이에요…');
-  const c=document.createElement('canvas'); c.width=m.w; c.height=m.h; const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height);
-  try{ g.drawImage(await loadImg(m.img),0,0,m.w,m.h) }catch(_){}
-  g.fillStyle='#ffffff'; for(const q of (m.masks||[]).filter(q=>!q.c)) g.fillRect(q.x,q.y,q.w,q.h);
-  for(const o of (pl.erase||[])) g.fillRect(o.x*m.sx,o.y*m.sy,o.w*m.sx,o.h*m.sy);
-  for(const q of (m.masks||[]).filter(q=>q.c)){ g.fillStyle=mcol(q); g.fillRect(q.x,q.y,q.w,q.h) }
-  const zw=(pl.zones||[]).filter(z=>z.wall>0).map(z=>{ const h2=z.wall/2, a=z.x+h2, b=z.y+h2, c=z.x+z.w-h2, d=z.y+z.h-h2; return {pts:[{x:a,y:b},{x:c,y:b},{x:c,y:d},{x:a,y:d},{x:a,y:b}],t:z.wall} }); const tmp={plans:[{walls:zw.concat(pl.walls||[]),doors:pl.doors||[]}]}; tmp.planSel=null; const frag=drawSVGcm(tmp,'all',Object.assign(q=>[q.x*m.sx,q.y*m.sy],{k:m.sx}));
-  if(frag){ const css=`.dwall{fill:none;stroke:#2b2b2b;stroke-linecap:square;stroke-linejoin:miter}.ddoor{fill:#fff}.darc{fill:none;stroke:#555;stroke-width:${Math.max(2,m.sx*1.2)};stroke-dasharray:${m.sx*4} ${m.sx*3}}`;
-    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${m.w}" height="${m.h}" viewBox="0 0 ${m.w} ${m.h}"><style>${css}</style>${frag}</svg>`; try{ g.drawImage(await loadImg('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)),0,0) }catch(_){} }
-  m.img=c.toDataURL('image/jpeg',.92); if(lb) base.imgBV=uid(); else base.imgV=uid(); m.masks=[]; pl.erase=[]; pl.walls=[]; pl.doors=[]; (pl.zones||[]).forEach(z=>{ delete z.wall }); pl.locked=false; Cal.dsel=null; save();
-  if(Cal.m&&baseOf(Cal.m)===base){ Cal.imgEl=new Image(); Cal.imgEl.src=m.img; calBase(); planBar(); drawInfo() } renderAll();
-  toast('도면 그림에 합쳤어요. 이제 이 모습이 처음 도면이에요. (Ctrl+Z로 되돌리기)') }
+async function bakePlan(m0,pl){ if(!pl) return; const m=baseOf(m0); if(!cal(m)){ toast('축척을 먼저 맞춰 주세요.'); return } Cal.dsel=null; Cal.zgaps=null;
+  const B=pl.base||(pl.base={erase:[],walls:[],doors:[]}); for(const k of ['erase','walls','doors']) B[k]=B[k]||[];
+  const zw=(pl.zones||[]).filter(z=>z.wall>0).map(z=>{ const h2=z.wall/2, a=z.x+h2, b=z.y+h2, c=z.x+z.w-h2, d=z.y+z.h-h2; return {id:uid(),pts:[{x:a,y:b},{x:c,y:b},{x:c,y:d},{x:a,y:d},{x:a,y:b}],t:z.wall,layer:z.layer} });
+  B.erase.push(...(pl.erase||[])); B.walls.push(...zw,...(pl.walls||[])); B.doors.push(...(pl.doors||[]));
+  pl.erase=[]; pl.walls=[]; pl.doors=[]; (pl.zones||[]).forEach(z=>{ delete z.wall }); pl.locked=false; save();
+  if(Cal.m&&baseOf(Cal.m)===m){ calOverlay(); planBar(); drawInfo() } renderAll();
+  toast(`'${pl.name}'에서만 굳혔어요. 지운 곳·벽·문이 이제 도면처럼 고정돼요. 다른 안과 원래 도면은 그대로예요. (Ctrl+Z로 되돌리기)`) }
 function drawSVGcm(m0,l,S){ const m=planOf(m0); // S: cm→화면 좌표 변환, 반환 SVG 조각
   let s=''; for(const o of (planOf(m).zones||[])) if(drawVis(o,l)){ const [x,y]=S(o), w=o.w*S.k, h=o.h*S.k, fs=Math.min(34,Math.max(14,Math.min(o.w,o.h)/6))*S.k; s+=`<rect class="dzone" x="${x}" y="${y}" width="${w}" height="${h}" style="fill:${o.color};stroke:${o.color}"/>${o.wall?`<rect class="dwall" x="${x+o.wall*S.k/2}" y="${y+o.wall*S.k/2}" width="${Math.max(0,w-o.wall*S.k)}" height="${Math.max(0,h-o.wall*S.k)}" stroke-width="${o.wall*S.k}"/>`:''}<text class="dzname" x="${x+w/2}" y="${y+h/2-fs*.35}" font-size="${fs}">${esc(o.name)}</text>${(()=>{ /* 첫 줄 가로×세로, 그 아래 넓이 */ const iw=o.wall?Math.max(0,o.w-2*o.wall):o.w, ih=o.wall?Math.max(0,o.h-2*o.wall):o.h; const dim=o.wall?`안쪽 ${(iw/100).toFixed(2)}×${(ih/100).toFixed(2)}m`:`${iw/100}×${ih/100}m`; return `<text class="dzarea" x="${x+w/2}" y="${y+h/2+fs*1.25}" font-size="${fs*1.24}">${dim}</text><text class="dzarea" x="${x+w/2}" y="${y+h/2+fs*2.6}" font-size="${fs*.95}">${(iw*ih/10000).toFixed(1)}㎡</text>` })()}` }
-  for(const o of (planOf(m).walls||[])) if(drawVis(o,l)) s+=`<polyline class="dwall" points="${o.pts.map(q=>S(q).join(',')).join(' ')}" stroke-width="${S.k*o.t}"/>`;
-  for(const o of (planOf(m).doors||[])) if(drawVis(o,l)){ const [x,y]=S({x:o.x,y:o.y}); const w=o.w*S.k, h=o.h*S.k; s+=`<rect class="ddoor" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+  for(const o of [...baseArr(m,'walls'),...(planOf(m).walls||[])]) if(drawVis(o,l)) s+=`<polyline class="dwall" points="${o.pts.map(q=>S(q).join(',')).join(' ')}" stroke-width="${S.k*o.t}"/>`;
+  for(const o of [...baseArr(m,'doors'),...(planOf(m).doors||[])]) if(drawVis(o,l)){ const [x,y]=S({x:o.x,y:o.y}); const w=o.w*S.k, h=o.h*S.k; s+=`<rect class="ddoor" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
     if(o.kind==='open') continue; /* 개구부: 뚫기만 */
     const rot=doorRot(o), L=rot%180===0?w:h, cx=x+w/2, cy=y+h/2, a=-L/2; let d;
     if(o.kind==='double'){ const r2=L/2; d=`M${a} 0L${a} ${-r2}A${r2} ${r2} 0 0 1 0 0M${-a} 0L${-a} ${-r2}A${r2} ${r2} 0 0 0 0 0` }

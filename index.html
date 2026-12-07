@@ -86,6 +86,8 @@ button{cursor:pointer}
 .rih2 .c{margin-left:auto;white-space:nowrap;font-size:11px} .idel{white-space:nowrap} .rih2{gap:5px!important;margin-left:12px!important} .rih2 .dimed.sm input{width:40px} .dimed input{-moz-appearance:textfield} .dimed input::-webkit-inner-spin-button,.dimed input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0} .qtyed{display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--muted);white-space:nowrap} .qtyed input{width:44px;padding:2px 3px;border:1px solid var(--line);border-radius:5px;background:var(--raise);color:var(--ink);font-size:11px;text-align:right} .rih b{white-space:nowrap} .rih2{order:9;flex-basis:100%;display:flex;align-items:center;gap:8px;margin:3px 0 0 16px}
 .gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--bg);padding:20px}
 .gatebox{max-width:420px;text-align:center;display:grid;gap:12px;justify-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px 24px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
+.pwbox{display:grid;gap:7px;width:100%;max-width:300px} .pwbox input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:var(--raise);color:var(--ink)} .pwbox input[readonly]{opacity:.75} .pwor{font-size:12px;color:var(--muted);margin-top:4px} .pwlinks{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.invbox{display:grid;gap:6px;padding:10px;border:1px dashed var(--line);border-radius:8px;font-size:13px} .invbox input{flex:1;min-width:0;font-size:12px}
 .gatelogo{font-size:20px;font-weight:700} .linkbtn{border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;margin-top:4px}
 .badge{display:inline-block;min-width:16px;margin-left:4px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10.5px;line-height:16px;text-align:center}
 .acrow.req{grid-template-columns:1fr auto auto auto} .acrow.add{grid-template-columns:minmax(0,1fr) 110px auto} .acrow input{width:100%}
@@ -865,8 +867,9 @@ dialog::backdrop{background:rgba(10,16,14,.45)}
     <div class="dbody" style="padding:16px 18px;display:grid;gap:14px">
       <div style="display:grid;gap:8px"><b style="font-size:13px">권한 신청 <span id="reqCount" class="hint"></span></b><div id="reqList" class="mlist"></div></div>
       <div style="display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px"><b style="font-size:13px">권한 있는 사람</b>
-        <p class="hint">허가한 Google 계정만 이 사이트를 볼 수 있어요. 직접 이메일을 넣어 추가할 수도 있어요.</p>
+        <p class="hint">허가한 계정만 이 사이트를 볼 수 있어요. 이메일을 넣어 추가하면 <b>초대 링크</b>가 생겨요. 받은 사람은 링크에서 비밀번호를 정해 가입해요(Google 계정이면 Google 로그인도 돼요).</p>
         <div class="acrow add"><input id="memEmail" type="email" placeholder="example@gmail.com" autocomplete="off"><select id="memRole"><option value="view">보기만</option><option value="edit">수정 가능</option></select><button class="btn small primary" id="btnMemAdd">추가</button></div>
+        <div id="inviteBox" class="invbox" hidden></div>
         <div id="memberList" class="mlist"></div></div>
       <div style="display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px"><b style="font-size:13px">수정 잠금</b><p class="hint">잠그면 수정 가능한 사람도 잠시 보기만 할 수 있어요. 관리자는 계속 고칠 수 있어요.</p><div class="actions"><button class="btn" id="btnLock">수정 잠그기</button></div></div>
     </div>
@@ -1000,7 +1003,8 @@ function cloudStart(){
   setSave('로그인 확인 중…'); showGate('wait');
   try{ firebase.auth().onAuthStateChanged(async u=>{
       if(Cloud.user&&u&&Cloud.user.uid===u.uid) return; if(Cloud.started&&(!u||!Cloud.user||Cloud.user.uid!==u.uid)){ location.reload(); return }
-      Cloud.user=u||null; if(!u){ showGate('login'); setSave('로그인 필요'); return }
+      Cloud.user=u||null; if(!u){ showGate(inviteEmail()?'signup':'login'); setSave('로그인 필요'); return }
+      if(!u.emailVerified&&(u.providerData||[]).some(x=>x&&x.providerId==='password')){ showGate('verify'); setSave('이메일 확인 필요'); return }
       const em=(u.email||'').toLowerCase(); Cloud.isAdmin=false; Cloud.role=null;
       try{ await Cloud.db.collection('members').limit(1).get(); Cloud.isAdmin=true }catch(e){}
       if(!Cloud.isAdmin){ try{ const d=await Cloud.db.collection('members').doc(em).get(); if(d.exists) Cloud.role=d.data().role==='edit'?'edit':'view' }catch(e){ console.error(e) } }
@@ -1018,13 +1022,38 @@ function startListeners(){ if(Cloud.started) return; Cloud.started=true; setSave
   if(Cloud.isAdmin) Cloud.db.collection('members').onSnapshot(snap=>{ Cloud.members=snap.docs.map(d=>({email:d.id,...d.data()})).sort((a,b)=>a.email.localeCompare(b.email)); renderMembers() },e=>console.error(e));
   renderLock() }
 function showGate(mode){ const g=$('#gate'); if(!g) return; g.hidden=!mode; if(!mode) return; const em=Cloud.user?esc(Cloud.user.email||''):'';
-  g.innerHTML=`<div class="gatebox"><div class="gatelogo">유바이오시스 공간구성</div>${mode==='wait'?'<p>로그인 상태를 확인하고 있어요…</p>':mode==='login'?'<p>허가된 Google 계정으로 로그인해야 볼 수 있어요.<br>처음이면 로그인한 뒤 <b>권한 신청</b>을 누르세요.</p><button class="btn primary" data-gate="login">Google 계정으로 로그인</button><button class="linkbtn" data-gate="admin">관리자 로그인</button>':mode==='requested'?`<p><b>${em}</b></p><p>권한을 신청했어요. 관리자가 승인하면 자동으로 열려요.</p><div class="actions" style="justify-content:center"><button class="btn" data-gate="logout">다른 계정으로 로그인</button></div>`:`<p><b>${em}</b> 계정은 아직 권한이 없어요.</p><label class="field" style="width:100%;text-align:left">이름 (관리자가 알아볼 수 있게)<input id="reqName" placeholder="예: 홍길동 / 디자인팀" value="${esc(Cloud.user&&Cloud.user.displayName||'')}"></label><button class="btn primary" data-gate="request">권한 신청하기</button><div class="actions" style="justify-content:center"><button class="btn" data-gate="logout">다른 계정으로 로그인</button></div>`}</div>` }
+  g.innerHTML=`<div class="gatebox"><div class="gatelogo">유바이오시스 공간구성</div>${mode==='wait'?'<p>로그인 상태를 확인하고 있어요…</p>':mode==='login'?`<p>허가된 계정으로 로그인해야 볼 수 있어요.<br>처음이면 로그인한 뒤 <b>권한 신청</b>을 누르세요.</p><button class="btn primary" data-gate="login">Google 계정으로 로그인</button>${pwFormHTML('login')}<button class="linkbtn" data-gate="admin">관리자 로그인</button>`:mode==='signup'?`<p><b>초대받으셨어요.</b><br>아래 이메일로 쓸 비밀번호를 정해 주세요.</p>${pwFormHTML('signup')}`:mode==='verify'?`<p><b>${em}</b></p><p>이 주소로 <b>확인 메일</b>을 보냈어요.<br>메일 안의 링크를 누른 뒤 아래 버튼을 눌러 주세요.<br><small class="hint">메일이 안 보이면 스팸함도 봐 주세요.</small></p><button class="btn primary" data-gate="verified">메일 확인했어요</button><div class="actions" style="justify-content:center"><button class="btn" data-gate="resend">확인 메일 다시 보내기</button><button class="btn" data-gate="signout">다른 계정으로</button></div>`:mode==='requested'?`<p><b>${em}</b></p><p>권한을 신청했어요. 관리자가 승인하면 자동으로 열려요.</p><div class="actions" style="justify-content:center"><button class="btn" data-gate="logout">다른 계정으로 로그인</button></div>`:`<p><b>${em}</b> 계정은 아직 권한이 없어요.</p><label class="field" style="width:100%;text-align:left">이름 (관리자가 알아볼 수 있게)<input id="reqName" placeholder="예: 홍길동 / 디자인팀" value="${esc(Cloud.user&&Cloud.user.displayName||'')}"></label><button class="btn primary" data-gate="request">권한 신청하기</button><div class="actions" style="justify-content:center"><button class="btn" data-gate="logout">다른 계정으로 로그인</button></div>`}</div>` }
+/* 초대 링크: 주소 끝 #invite=이메일 (# 뒤라 서버로 가지 않음) */
+function inviteEmail(){ const m=/[#&]invite=([^&]+)/.exec(location.hash||''); try{ return m?decodeURIComponent(m[1]).trim().toLowerCase():'' }catch(e){ return '' } }
+function inviteLink(email){ return location.origin+location.pathname+'#invite='+encodeURIComponent((email||'').trim().toLowerCase()) }
+function pwFormHTML(kind){ const iv=inviteEmail(), su=kind==='signup';
+  return `<div class="pwbox"><div class="pwor">${su?'':'또는 이메일·비밀번호로'}</div>
+    <input id="pwEmail" type="email" autocomplete="username" placeholder="이메일" value="${esc(su?iv:'')}" ${su&&iv?'readonly':''}>
+    <input id="pwPass" type="password" autocomplete="${su?'new-password':'current-password'}" placeholder="${su?'비밀번호 (6자 이상)':'비밀번호'}">
+    ${su?'<input id="pwPass2" type="password" autocomplete="new-password" placeholder="비밀번호 한 번 더">':''}
+    <button class="btn ${su?'primary':''}" data-gate="${su?'pwsignup':'pwlogin'}">${su?'가입하기':'이메일로 로그인'}</button>
+    <div class="pwlinks">${su?'<button class="linkbtn" data-gate="tologin">이미 가입했어요 · 로그인</button>':`<button class="linkbtn" data-gate="pwreset">비밀번호를 잊었어요</button>${iv?'<button class="linkbtn" data-gate="tosignup">초대받았어요 · 가입하기</button>':''}`}</div></div>` }
+function pwErr(e){ const c=String(e&&e.code||''); console.error(e);
+  return c.includes('operation-not-allowed')?'이메일·비밀번호 로그인이 아직 꺼져 있어요. 관리자가 Firebase에서 켜야 해요.':c.includes('email-already-in-use')?'이미 가입한 이메일이에요. [이미 가입했어요 · 로그인]으로 들어오거나 Google로 로그인하세요.':c.includes('weak-password')?'비밀번호는 6자 이상으로 해 주세요.':c.includes('invalid-email')?'이메일 주소를 확인해 주세요.':c.includes('too-many-requests')?'여러 번 틀려서 잠시 막혔어요. 조금 뒤 다시 해 주세요.':(c.includes('wrong-password')||c.includes('user-not-found')||c.includes('invalid-credential')||c.includes('invalid-login'))?'이메일 또는 비밀번호가 맞지 않아요.':'잘 안 됐어요. 잠시 뒤 다시 해 주세요.' }
+async function pwAction(a){ const em=(($('#pwEmail')||{}).value||'').trim().toLowerCase(), pw=($('#pwPass')||{}).value||'';
+  if(a==='pwreset'){ if(!em){ toast('위 칸에 이메일을 먼저 적어 주세요.'); return } try{ await firebase.auth().sendPasswordResetEmail(em); toast('비밀번호를 새로 정하는 메일을 보냈어요.') }catch(e){ toast(pwErr(e)) } return }
+  if(!em||!pw){ toast('이메일과 비밀번호를 적어 주세요.'); return }
+  if(a==='pwlogin'){ try{ await firebase.auth().signInWithEmailAndPassword(em,pw) }catch(e){ toast(pwErr(e)) } return }
+  if(a==='pwsignup'){ if(pw!==(($('#pwPass2')||{}).value||'')){ toast('두 비밀번호가 달라요.'); return } if(pw.length<6){ toast('비밀번호는 6자 이상으로 해 주세요.'); return }
+    try{ const r=await firebase.auth().createUserWithEmailAndPassword(em,pw); try{ await r.user.sendEmailVerification({url:location.origin+location.pathname}) }catch(e2){ console.error(e2) } history.replaceState(null,'',location.pathname+location.search); toast('가입했어요. 이메일로 온 확인 링크를 눌러 주세요.') }catch(e){ toast(pwErr(e)) } } }
 async function gLogin(){ try{ await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()) }catch(e){ console.error(e); const c=String(e&&e.code); toast(c.includes('unauthorized-domain')?'이 주소가 Firebase 승인 도메인에 없어요. Authentication → 설정 → 승인된 도메인에 추가해 주세요.':c.includes('popup-closed')?'로그인 창이 닫혔어요.':'로그인하지 못했어요. 팝업 차단을 확인하세요.') } }
 document.addEventListener('click',async e=>{ const t=e.target.closest('[data-gate]'); if(!t) return; const a=t.dataset.gate;
   if(a==='login'||a==='admin'){ Cloud.wantAdmin=a==='admin'; gLogin() }
+  else if(a==='pwlogin'||a==='pwsignup'||a==='pwreset'){ t.disabled=true; try{ await pwAction(a) }finally{ t.disabled=false } }
+  else if(a==='tologin') showGate('login');
+  else if(a==='tosignup') showGate('signup');
+  else if(a==='signout') firebase.auth().signOut();
+  else if(a==='resend'){ try{ await Cloud.user.sendEmailVerification({url:location.origin+location.pathname}); toast('확인 메일을 다시 보냈어요.') }catch(err){ toast(pwErr(err)) } }
+  else if(a==='verified'){ try{ await Cloud.user.reload(); if(firebase.auth().currentUser.emailVerified){ await firebase.auth().currentUser.getIdToken(true); location.reload() } else toast('아직 확인되지 않았어요. 메일의 링크를 누른 뒤 다시 눌러 주세요.') }catch(err){ toast(pwErr(err)) } }
   else if(a==='logout'){ firebase.auth().signOut().then(gLogin) }
   else if(a==='request'){ const em=(Cloud.user.email||'').toLowerCase(); try{ await Cloud.db.collection('requests').doc(em).set({name:($('#reqName').value||'').trim().slice(0,60),uid:Cloud.user.uid,at:Date.now()}); showGate('requested'); watchMyAccess() }catch(err){ console.error(err); toast('신청하지 못했어요. 잠시 뒤 다시 시도하세요.') } }
   else location.reload() });
+document.addEventListener('keydown',e=>{ if(e.key!=='Enter'||!e.target.closest||!e.target.closest('.pwbox')) return; const b=e.target.closest('.pwbox').querySelector('[data-gate=pwlogin],[data-gate=pwsignup]'); if(b){ e.preventDefault(); b.click() } });
 function watchMyAccess(){ if(Cloud.watching) return; Cloud.watching=true; const em=(Cloud.user.email||'').toLowerCase(); try{ Cloud.db.collection('members').doc(em).onSnapshot(d=>{ if(d.exists) location.reload() },e=>console.error(e)) }catch(e){} }
 function canEdit(){ return !Cloud.on||Cloud.isAdmin||(Cloud.role==='edit'&&!Cloud.locked) }
 function renderLock(){ const ro=Cloud.on&&Cloud.started&&!canEdit(); document.body.classList.toggle('readonly',ro); const lb=$('#lockBar');
@@ -1038,14 +1067,19 @@ function renderRequests(){ const rs=Cloud.requests||[]; const bd=$('#admBadge');
 document.addEventListener('click',async e=>{ const t=e.target.closest('[data-reqok],[data-reqno]'); if(!t) return; const em=t.dataset.reqok||t.dataset.reqno;
   if(t.dataset.reqok){ if(!(await setMember(em,t.dataset.role))) return; toast(`${em}을(를) ${t.dataset.role==='edit'?'수정 가능':'보기만'}으로 승인했어요.`) } else { if(!armed(t)) return; toast('신청을 거절했어요.') }
   try{ await Cloud.db.collection('requests').doc(em).delete() }catch(err){ console.error(err) } });
+function showInvite(email){ const box=$('#inviteBox'); if(!box) return; const link=inviteLink(email); box.hidden=false;
+  box.innerHTML=`<b>${esc(email.trim().toLowerCase())}</b>에게 보낼 초대 링크<div class="acrow"><input id="invLink" readonly value="${esc(link)}"><button class="btn small primary" data-invcopy>복사</button></div><span class="hint">받은 사람이 링크를 열면 이 이메일로 비밀번호를 정해 가입해요. 확인 메일의 링크를 한 번 누르면 들어올 수 있어요. Google 계정이면 그냥 [Google 계정으로 로그인]해도 돼요.</span>` }
+document.addEventListener('click',async e=>{ const t=e.target.closest('[data-minv],[data-invcopy]'); if(!t) return;
+  if(t.dataset.minv){ showInvite(t.dataset.minv); return }
+  const v=$('#invLink').value; try{ await navigator.clipboard.writeText(v); toast('초대 링크를 복사했어요. 카톡이나 메일로 보내 주세요.') }catch(err){ $('#invLink').select(); toast('Ctrl+C로 복사해 주세요.') } });
 $('#btnAdmin').onclick=()=>{ renderRequests(); renderMembers(); $('#dlgAdmin').showModal() };
 function renderMembers(){ const box=$('#memberList'); if(!box||!Cloud.isAdmin) return; const ms=Cloud.members||[];
-  box.innerHTML=ms.length?ms.map(m=>`<div class="acrow"><span>${esc(m.email)}</span><select data-mrole="${esc(m.email)}"><option value="edit" ${m.role==='edit'?'selected':''}>수정 가능</option><option value="view" ${m.role!=='edit'?'selected':''}>보기만</option></select><button class="btn small danger" data-mdel="${esc(m.email)}">빼기</button></div>`).join(''):'<span class="hint">아직 권한을 준 사람이 없어요. 관리자만 볼 수 있어요.</span>' }
+  box.innerHTML=ms.length?ms.map(m=>`<div class="acrow"><span>${esc(m.email)}</span><select data-mrole="${esc(m.email)}"><option value="edit" ${m.role==='edit'?'selected':''}>수정 가능</option><option value="view" ${m.role!=='edit'?'selected':''}>보기만</option></select><button class="btn small" data-minv="${esc(m.email)}" title="이 사람에게 보낼 초대 링크">🔗 초대 링크</button><button class="btn small danger" data-mdel="${esc(m.email)}">빼기</button></div>`).join(''):'<span class="hint">아직 권한을 준 사람이 없어요. 관리자만 볼 수 있어요.</span>' }
 async function setMember(email,role){ email=(email||'').trim().toLowerCase(); if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ toast('이메일 주소를 확인해 주세요.'); return false }
   try{ await Cloud.db.collection('members').doc(email).set({role,by:Cloud.user.email,at:Date.now()}); return true }catch(e){ console.error(e); toast('권한을 저장하지 못했어요. Firebase 규칙을 새로 게시했는지 확인하세요.'); return false } }
 document.addEventListener('change',async e=>{ const t=e.target.closest('[data-mrole]'); if(!t) return; if(await setMember(t.dataset.mrole,t.value)) toast('권한을 바꿨어요.') });
 document.addEventListener('click',async e=>{ const t=e.target.closest('[data-mdel],#btnMemAdd'); if(!t) return;
-  if(t.id==='btnMemAdd'){ const em=$('#memEmail').value; if(await setMember(em,$('#memRole').value)){ $('#memEmail').value=''; toast(`${em.trim()}에게 권한을 줬어요.`) } return }
+  if(t.id==='btnMemAdd'){ const em=$('#memEmail').value; if(await setMember(em,$('#memRole').value)){ $('#memEmail').value=''; showInvite(em); toast(`${em.trim()}에게 권한을 줬어요. 아래 초대 링크를 보내 주세요.`) } return }
   if(!armed(t)) return; try{ await Cloud.db.collection('members').doc(t.dataset.mdel).delete(); toast('권한을 뺐어요.') }catch(err){ console.error(err); toast('빼지 못했어요.') } });
 let saveT;
 /* ---------- 되돌리기 (Ctrl+Z) / 다시 하기 (Ctrl+Y) ----------
@@ -2705,12 +2739,14 @@ function dselRotate(deg){ const o=dselObj(), k=Cal.dsel&&Cal.dsel.k; if(!o||!Cal
   if(o.pts){ const xs=o.pts.map(q=>q.x), ys=o.pts.map(q=>q.y), cx=(Math.min(...xs)+Math.max(...xs))/2, cy=(Math.min(...ys)+Math.max(...ys))/2; o.pts.forEach(q=>{ const dx=q.x-cx, dy=q.y-cy; if(deg>0){ q.x=cx-dy; q.y=cy+dx } else { q.x=cx+dy; q.y=cy-dx } }) }
   else { const cx=o.x+o.w/2, cy=o.y+o.h/2, w=o.h, h=o.w; o.w=w; o.h=h; o.x=cx-w/2; o.y=cy-h/2; if(k==='doors'){ o.rot=(doorRot(o)+deg+360)%360; o.hz=o.rot%180===0 } }
   save(); calOverlay() }
+/* 문 좌우 반전: 경첩을 반대쪽 끝으로 (F 키 또는 ⇋ 버튼) */
+function dselFlip(){ const o=dselObj(); if(!o||Cal.dsel.k!=='doors'||!Cal.m||planOf(Cal.m).locked) return; o.flip=!o.flip; save(); calOverlay() }
 function dselDup(src,off=50){ const d=Cal.dsel, o=src||dselObj(); if(!o||!Cal.m||planOf(Cal.m).locked) return; const k=src?Cal.clip.k:d.k; const c=JSON.parse(JSON.stringify(o)); c.id=uid();
   if(c.pts) c.pts.forEach(q=>{ q.x+=off; q.y+=off }); else if(k==='doors'){ if(c.hz) c.x+=c.w+20; else c.y+=c.h+20 } else { c.x+=off; c.y+=off } if(k==='zones') c.name=nextZoneName(planOf(Cal.m));
   const pl=planOf(Cal.m); (pl[k]||(pl[k]=[])).push(c); Cal.dsel={k,id:c.id}; save(); drawInfo(); calOverlay(); toast('복제했어요. 끌어서 옮기고, 모서리·가장자리를 끌어 크기를 바꾸세요.') }
 function dselBarUI(){ const el=$('#dselBar'); if(!el) return; const o=Cal.mode==='draw'?dselObj():null; if(!o){ el.innerHTML=''; return }
-  const nm={zones:'공간',walls:'새 벽',doors:'문',notes:'글씨',erase:'지운 곳'}[Cal.dsel.k]||''; el.innerHTML=`<span class="hint">고른 것: <b>${esc(o.name||o.text||nm)}</b></span><button class="btn small" data-dsel="dup" title="Ctrl+D">⧉ 복제</button>${Cal.dsel.k!=='notes'?'<button class="btn small" data-dsel="rot" title="Alt+→ (반대로 Alt+←)">⟳ 90°</button>':''}<button class="btn small" data-dsel="del" title="Delete">삭제</button>` }
-$('#dselBar').addEventListener('click',e=>{ const b=e.target.closest('[data-dsel]'); if(!b) return; if(b.dataset.dsel==='dup') dselDup(); else if(b.dataset.dsel==='rot') dselRotate(90); else dselDelete() });
+  const nm={zones:'공간',walls:'새 벽',doors:'문',notes:'글씨',erase:'지운 곳'}[Cal.dsel.k]||''; el.innerHTML=`<span class="hint">고른 것: <b>${esc(o.name||o.text||nm)}</b></span><button class="btn small" data-dsel="dup" title="Ctrl+D">⧉ 복제</button>${Cal.dsel.k!=='notes'?'<button class="btn small" data-dsel="rot" title="Alt+→ (반대로 Alt+←)">⟳ 90°</button>':''}${Cal.dsel.k==='doors'?'<button class="btn small" data-dsel="flip" title="F">⇋ 반전</button>':''}<button class="btn small" data-dsel="del" title="Delete">삭제</button>` }
+$('#dselBar').addEventListener('click',e=>{ const b=e.target.closest('[data-dsel]'); if(!b) return; if(b.dataset.dsel==='dup') dselDup(); else if(b.dataset.dsel==='rot') dselRotate(90); else if(b.dataset.dsel==='flip') dselFlip(); else dselDelete() });
 /* 하나 만들고 나면 손 도구로 돌아감(바로 골라서 옮기기·복사·붙여넣기) */
 function toHand(){ Cal.drawTool='hand'; $$('#drawTool button').forEach(x=>x.classList.toggle('on',x.dataset.dt==='hand')); calSvg.classList.add('handt') }
 function dselDelete(){ const d=Cal.dsel, o=dselObj(); if(!o) return; const pl=planOf(Cal.m); pl[d.k]=pl[d.k].filter(x=>x!==o); Cal.dsel=null; save(); drawInfo(); calOverlay(); toast('지웠어요. (Ctrl+Z로 되돌리기)') }
@@ -2734,7 +2770,7 @@ document.addEventListener('keydown',e=>{ if(!$('#dlgCal').open||Cal.mode!=='draw
   if((e.ctrlKey||e.metaKey)&&keyOf(e)==='d'){ e.preventDefault(); e.stopImmediatePropagation(); dselDup(); return }
   if((e.ctrlKey||e.metaKey)&&keyOf(e)==='c'){ const o=dselObj(); if(o){ Cal.clip={k:Cal.dsel.k,o:JSON.parse(JSON.stringify(o))}; toast('복사했어요. Ctrl+V로 붙여 넣어요.') } return }
   if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); e.stopImmediatePropagation(); dselDelete(); return }
-  const st=e.shiftKey?50:10, d={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key]; if(d&&e.altKey){ e.preventDefault(); e.stopImmediatePropagation(); dselRotate(e.key==='ArrowLeft'||e.key==='ArrowUp'?-90:90); return } if(d){ e.preventDefault(); e.stopImmediatePropagation(); dselMove(d[0],d[1]) }
+  const st=e.shiftKey?50:10, d={ArrowLeft:[-st,0],ArrowRight:[st,0],ArrowUp:[0,-st],ArrowDown:[0,st]}[e.key]; if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&keyOf(e)==='f'&&Cal.dsel.k==='doors'){ e.preventDefault(); e.stopImmediatePropagation(); dselFlip(); return } if(d&&e.altKey){ e.preventDefault(); e.stopImmediatePropagation(); dselRotate(e.key==='ArrowLeft'||e.key==='ArrowUp'?-90:90); return } if(d){ e.preventDefault(); e.stopImmediatePropagation(); dselMove(d[0],d[1]) }
   if(e.key==='Escape'){ Cal.dsel=null; calOverlay() } },true);
 /* 도면으로 굳히기: 도면 그림 + 가리기(⑤) + 이 안의 '기존 벽 지우기'·새 벽·문을 한 장의 그림으로 합쳐 도면 그림을 바꿈.
    축척·모눈·방·가구 위치는 그대로(그림 크기가 같음). 공간 이름·글씨는 계획안에 그대로 남음 */
@@ -2758,7 +2794,7 @@ function drawSVGcm(m0,l,S){ const m=planOf(m0); // S: cm→화면 좌표 변환,
     const rot=doorRot(o), L=rot%180===0?w:h, cx=x+w/2, cy=y+h/2, a=-L/2; let d;
     if(o.kind==='double'){ const r2=L/2; d=`M${a} 0L${a} ${-r2}A${r2} ${r2} 0 0 1 0 0M${-a} 0L${-a} ${-r2}A${r2} ${r2} 0 0 0 0 0` }
     else d=`M${a} 0L${a} ${-L}A${L} ${L} 0 0 1 ${-a} 0`;
-    s+=`<path class="darc" transform="translate(${cx} ${cy}) rotate(${rot})" d="${d}"/>` }
+    s+=`<path class="darc" transform="translate(${cx} ${cy}) rotate(${rot})${o.flip?' scale(-1 1)':''}" d="${d}"/>` }
   for(const o of (planOf(m).notes||[])) if(drawVis(o,l)){ const [x,y]=S(o); s+=`<text class="dnote" x="${x}" y="${y}" font-size="${32*S.k}">${esc(o.text)}</text>` }
   return s }
 /* 도면 가리기: 끌어서 흰 네모, 가린 네모를 클릭하면 지움 */

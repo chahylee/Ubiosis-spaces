@@ -2701,7 +2701,8 @@ calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.po
     const zOrder=[...zs].reverse(); if(Cal.dsel&&Cal.dsel.k==='zones'){ const sz=zs.find(z=>z.id===Cal.dsel.id); if(sz){ zOrder.splice(zOrder.indexOf(sz),1); zOrder.unshift(sz) } }
     let zPick=null; for(const z of zOrder){ const r=zEdge(z); if(r){ zPick=r; break } }
     /* 벽·문·글씨·지운 곳은 공간보다 위에 그려지므로 먼저 잡힘(단, 문이 열리는 부채꼴보다 공간 가장자리가 우선) */ let hh=drawHit(pc);
-    if(hh&&zPick&&hh[0]==='doors'){ const d=planOf(m).doors[hh[1]]; if(!(pc.x>=d.x-5&&pc.x<=d.x+d.w+5&&pc.y>=d.y-5&&pc.y<=d.y+d.h+5)) hh=null }
+    /* 문이 공간 가장자리에 붙어 있을 때: 문을 누르면 문이 잡힘. 공간을 골라 둔 상태에서만 그 공간 가장자리가 우선(문틀을 정확히 누르면 문) */
+    if(hh&&zPick&&hh[0]==='doors'){ const d=planOf(m).doors[hh[1]], selDoor=Cal.dsel&&Cal.dsel.k==='doors'&&Cal.dsel.id===d.id, zSel=Cal.dsel&&Cal.dsel.k==='zones'&&Cal.dsel.id===zPick.z.id, onBody=pc.x>=d.x-5&&pc.x<=d.x+d.w+5&&pc.y>=d.y-5&&pc.y<=d.y+d.h+5; if(zSel&&!selDoor&&!onBody) hh=null }
     if(hh&&zPick&&hh[0]==='erase'&&tool!=='erase') hh=null; if(onErase&&hh&&hh[0]==='erase') zPick=null;
     if(hh&&hh[0]!=='zones'){ const o=planOf(m)[hh[0]][hh[1]]; Cal.dsel={k:hh[0],id:o.id}; const o0=JSON.parse(JSON.stringify(o)); let moved=false;
       const dhz=hh[0]==='doors'&&doorRot(o)%180===0, dL=dhz?o.w:o.h, et=Math.max(tol,dL*.2), dEnd=hh[0]!=='doors'?0:dhz?(Math.abs(pc.x-o.x)<=et?-1:Math.abs(pc.x-(o.x+o.w))<=et?1:0):(Math.abs(pc.y-o.y)<=et?-1:Math.abs(pc.y-(o.y+o.h))<=et?1:0);

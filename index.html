@@ -254,7 +254,8 @@ button.num.zero{opacity:.35}
 /* 공간 계획 탭 오른쪽 창: 좁게, 글씨 작게 */
 #p2host aside button, #p2host aside .btn{font-size:11px!important;padding:3px 6px!important;min-height:0!important;line-height:1.3}
 #p2host aside .seg{gap:3px!important;flex-wrap:wrap}
-#p2host #calMode{display:none!important} /* 공간 계획 탭에서는 ①~⑥ 단계 버튼 숨김(축척 등은 공간·도면에서) */
+#p2host #calMode{display:none!important}
+.zcols{display:flex;flex-wrap:wrap;gap:3px;width:100%;margin-top:2px}.zcol{width:16px;height:16px;border-radius:4px;border:1px solid rgba(0,0,0,.2);padding:0;cursor:pointer;position:relative;overflow:hidden}.zcol.on{outline:2px solid #1f2a33;outline-offset:1px}.zcolpick{background-image:linear-gradient(135deg,transparent 45%,#fff 45%,#fff 55%,transparent 55%)}.zcolpick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;border:0;padding:0} /* 공간 계획 탭에서는 ①~⑥ 단계 버튼 숨김(축척 등은 공간·도면에서) */
 #p2host aside select{font-size:11px!important;padding:2px 3px!important;height:auto!important;min-height:0!important;max-width:100%;width:100%}
 #p2host aside label.hint{flex-direction:column;align-items:stretch!important;gap:2px!important;font-size:10.5px}
 #p2host aside .hint, #p2host aside .smeta{font-size:10.5px}
@@ -2727,7 +2728,7 @@ calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.po
   const up=()=>{ calSvg.removeEventListener('pointermove',mv); calSvg.removeEventListener('pointerup',up); const dd=Cal.ddraft; Cal.ddraft=null;
     if(tool==='erase'){ if(drag&&dd){ const [a,b]=dd, x=Math.min(a.x,b.x), y=Math.min(a.y,b.y), w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); if(w>=10&&h>=10){ const o={id:uid(),x,y,w,h,layer:$('#drawLayer').value}; (planOf(m).erase||(planOf(m).erase=[])).push(o); Cal.dsel={k:'erase',id:o.id}; toHand(); save(); drawInfo() } } calOverlay(); return }
     if(tool==='zone'){ if(drag&&dd){ const [a,b]=dd, x=Math.min(a.x,b.x), y=Math.min(a.y,b.y), w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); if(w>=20&&h>=20){ const nm=nextZoneName(planOf(m)); { const pal=['#4f8fd6','#e0a33b','#5bb07a','#d0675f','#9a7bd1','#3fb2b2','#c98a4b','#7c8ea3'];
-          const z={id:uid(),x,y,w,h,name:nm,color:pal[(planOf(m).zones||[]).length%pal.length],layer:$('#drawLayer').value,wall:+$('#zoneWall').value||0}; (planOf(m).zones||(planOf(m).zones=[])).push(z); Cal.dsel={k:'zones',id:z.id}; toHand(); save(); drawInfo(); calOverlay(); toast(`${nm}을(를) 만들었어요. 이름은 더블클릭해서 바꿔요.`) } } }
+          const z={id:uid(),x,y,w,h,name:nm,color:Cal.zcolLast||pal[(planOf(m).zones||[]).length%pal.length],layer:$('#drawLayer').value,wall:+$('#zoneWall').value||0}; (planOf(m).zones||(planOf(m).zones=[])).push(z); Cal.dsel={k:'zones',id:z.id}; toHand(); save(); drawInfo(); calOverlay(); toast(`${nm}을(를) 만들었어요. 이름은 더블클릭해서 바꿔요.`) } } }
       else { const h=drawHit({x:p0.x/m.sx,y:p0.y/m.sy}); Cal.dsel=h?{k:h[0],id:planOf(m)[h[0]][h[1]].id}:null }
       calOverlay(); return }
     if(tool==='door'){ if(drag&&dd){ const [a,b]=dd; const hz=a.y===b.y, L=Math.abs(hz?b.x-a.x:b.y-a.y); if(L>=30){ const w=Math.max(...(planOf(m).walls||[]).filter(o=>o.pts.some((q,j)=>j&&segDist(a,o.pts[j-1],q)<o.t)).map(o=>o.t),15)+6;
@@ -2786,9 +2787,14 @@ function dselFlip(){ const o=dselObj(); if(!o||Cal.dsel.k!=='doors'||!Cal.m||pla
 function dselDup(src,off=50){ const d=Cal.dsel, o=src||dselObj(); if(!o||!Cal.m||planOf(Cal.m).locked) return; const k=src?Cal.clip.k:d.k; const c=JSON.parse(JSON.stringify(o)); c.id=uid();
   if(c.pts) c.pts.forEach(q=>{ q.x+=off; q.y+=off }); else if(k==='doors'){ if(c.hz) c.x+=c.w+20; else c.y+=c.h+20 } else { c.x+=off; c.y+=off } if(k==='zones') c.name=nextZoneName(planOf(Cal.m));
   const pl=planOf(Cal.m); (pl[k]||(pl[k]=[])).push(c); Cal.dsel={k,id:c.id}; save(); drawInfo(); calOverlay(); toast('복제했어요. 끌어서 옮기고, 모서리·가장자리를 끌어 크기를 바꾸세요.') }
-function dselBarUI(){ const el=$('#dselBar'); if(!el) return; const o=Cal.mode==='draw'?dselObj():null; if(!o){ el.innerHTML=''; return }
-  const nm={zones:'공간',walls:'새 벽',doors:'문',pbox:'패스박스',notes:'글씨',erase:'지운 곳'}[Cal.dsel.k]||''; el.innerHTML=`<span class="hint">고른 것: <b>${esc(o.name||o.text||nm)}</b></span><button class="btn small" data-dsel="dup" title="Ctrl+D">⧉ 복제</button>${Cal.dsel.k!=='notes'?'<button class="btn small" data-dsel="rot" title="Alt+→ (반대로 Alt+←)">⟳ 90°</button>':''}${Cal.dsel.k==='doors'?'<button class="btn small" data-dsel="flip" title="F">⇋ 반전</button>':''}<button class="btn small" data-dsel="del" title="Delete">삭제</button>` }
-$('#dselBar').addEventListener('click',e=>{ const b=e.target.closest('[data-dsel]'); if(!b) return; if(b.dataset.dsel==='dup') dselDup(); else if(b.dataset.dsel==='rot') dselRotate(90); else if(b.dataset.dsel==='flip') dselFlip(); else dselDelete() });
+function dselBarUI(){ const el=$('#dselBar'); if(!el) return; if(document.activeElement&&document.activeElement.id==='zcolPick'&&el.contains(document.activeElement)) return; const o=Cal.mode==='draw'?dselObj():null; if(!o){ el.innerHTML=''; return }
+  const nm={zones:'공간',walls:'새 벽',doors:'문',pbox:'패스박스',notes:'글씨',erase:'지운 곳'}[Cal.dsel.k]||''; el.innerHTML=`<span class="hint">고른 것: <b>${esc(o.name||o.text||nm)}</b></span><button class="btn small" data-dsel="dup" title="Ctrl+D">⧉ 복제</button>${Cal.dsel.k!=='notes'?'<button class="btn small" data-dsel="rot" title="Alt+→ (반대로 Alt+←)">⟳ 90°</button>':''}${Cal.dsel.k==='doors'?'<button class="btn small" data-dsel="flip" title="F">⇋ 반전</button>':''}<button class="btn small" data-dsel="del" title="Delete">삭제</button>${Cal.dsel.k==='zones'?`<span class="zcols" title="공간 색 (용도가 같은 공간은 같은 색으로)">${ZPAL.map(c=>`<button class="zcol${(o.color||'').toLowerCase()===c?' on':''}" data-zcol="${c}" style="background:${c}" aria-label="색 ${c}"></button>`).join('')}<label class="zcol zcolpick" title="다른 색 고르기" style="background:${esc(o.color||'#888')}"><input type="color" id="zcolPick" value="${esc(o.color||'#888888')}"></label></span>`:''}` }
+/* 공간 색: 고른 공간의 색 바꾸기. 바꾼 색은 다음에 새로 그리는 공간에도 씀 */
+const ZPAL=['#4f8fd6','#3fb2b2','#5bb07a','#a3b83f','#e0a33b','#c98a4b','#d0675f','#e07fb0','#9a7bd1','#7c8ea3'];
+function setZoneColor(c){ const o=dselObj(); if(!o||Cal.dsel.k!=='zones'||!Cal.m||planOf(Cal.m).locked) return; o.color=c; Cal.zcolLast=c; save(); calOverlay() }
+document.addEventListener('input',e=>{ if(e.target.id==='zcolPick'){ const o=dselObj(); if(o&&Cal.dsel.k==='zones'&&!planOf(Cal.m).locked){ o.color=e.target.value; Cal.zcolLast=o.color; calOverlay() } } });
+document.addEventListener('change',e=>{ if(e.target.id==='zcolPick') setZoneColor(e.target.value) });
+$('#dselBar').addEventListener('click',e=>{ const zc=e.target.closest('[data-zcol]'); if(zc){ setZoneColor(zc.dataset.zcol); return } const b=e.target.closest('[data-dsel]'); if(!b) return; if(b.dataset.dsel==='dup') dselDup(); else if(b.dataset.dsel==='rot') dselRotate(90); else if(b.dataset.dsel==='flip') dselFlip(); else dselDelete() });
 /* 하나 만들고 나면 손 도구로 돌아감(바로 골라서 옮기기·복사·붙여넣기) */
 function toHand(){ Cal.drawTool='hand'; $$('#drawTool button').forEach(x=>x.classList.toggle('on',x.dataset.dt==='hand')); calSvg.classList.add('handt') }
 function dselDelete(){ const d=Cal.dsel, o=dselObj(); if(!o) return; const pl=planOf(Cal.m); pl[d.k]=pl[d.k].filter(x=>x!==o); Cal.dsel=null; save(); drawInfo(); calOverlay(); toast('지웠어요. (Ctrl+Z로 되돌리기)') }

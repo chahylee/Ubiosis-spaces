@@ -1046,7 +1046,7 @@ function showGate(mode){ const g=$('#gate'); if(!g) return; g.hidden=!mode; if(!
 function inviteEmail(){ const m=/[#&]invite=([^&]+)/.exec(location.hash||''); try{ return m?decodeURIComponent(m[1]).trim().toLowerCase():'' }catch(e){ return '' } }
 function inviteLink(email){ return location.origin+location.pathname+'#invite='+encodeURIComponent((email||'').trim().toLowerCase()) }
 function pwFormHTML(kind){ const iv=inviteEmail(), su=kind==='signup';
-  return `<div class="pwbox"><div class="pwor">${su?'':'또는 이메일·비밀번호로'}</div>
+  return `<div class="pwbox"><div class="pwor">${su?'':'구글 계정이 없을 경우 초대받은 이메일과 비밀번호로 로그인해 주세요.'}</div>
     <input id="pwEmail" type="email" autocomplete="username" placeholder="이메일" value="${esc(su?iv:'')}" ${su&&iv?'readonly':''}>
     <input id="pwPass" type="password" autocomplete="${su?'new-password':'current-password'}" placeholder="${su?'비밀번호 (6자 이상)':'비밀번호'}">
     ${su?'<input id="pwPass2" type="password" autocomplete="new-password" placeholder="비밀번호 한 번 더">':''}

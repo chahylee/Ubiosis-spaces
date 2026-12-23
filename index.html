@@ -263,7 +263,7 @@ button.num.zero{opacity:.35}
 #p2host aside .actions{gap:3px!important}
 #p2host .calview{height:100%}
 .zgap{stroke:#e0473b;stroke-width:1.5;stroke-dasharray:4 3;vector-effect:non-scaling-stroke;pointer-events:none} .zgapt{fill:#c0392b;font-weight:700;font-family:'Malgun Gothic',sans-serif;paint-order:stroke;stroke:#fff;stroke-width:3px;text-anchor:middle;pointer-events:none}
-#calSvg.handt{cursor:grab} #calSvg.handt.panning{cursor:grabbing}
+#calSvg.handt{cursor:default} #calSvg.handt.panning{cursor:grabbing}
 #planMemo{width:100%;box-sizing:border-box;font:12px/1.45 'Malgun Gothic',sans-serif;resize:vertical;min-height:70px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--raise);color:var(--ink)}
 .planlist{display:grid;gap:3px;width:100%;margin-top:4px} .planpick{text-align:left;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--raise);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .planpick:hover{border-color:var(--ink)} .planpick.on{background:#1f2328;color:#fff;border-color:#1f2328;font-weight:700}
 .dhandle{fill:#fff;stroke:#ff7a00;stroke-width:1.5;vector-effect:non-scaling-stroke;pointer-events:none}
@@ -2690,37 +2690,46 @@ function drawHit(pc){ const m=Cal.m; // pc: cm
     if(k==='doors'&&(pc.x>=o.x-10&&pc.x<=o.x+o.w+10&&pc.y>=o.y-10&&pc.y<=o.y+o.h+10||doorSwingHit(o,pc))) return [k,i];
     if(k==='walls'){ for(let j=1;j<o.pts.length;j++) if(segDist(pc,o.pts[j-1],o.pts[j])<=o.t/2+12) return [k,i] } }
   return null }
+/* 누른 곳에서 무엇을 어떻게 끌지 정함(마우스 모양도 이걸로 정함).
+   기본은 옮기기. 크기 바꾸기는 '이미 골라 둔 것'의 손잡이(공간 가장자리·문 양 끝·패스박스 오른쪽 아래)에서만, 화면 9px 안쪽이고 물건 크기의 1/4을 넘지 않음 → 가운데는 늘 옮기기 */
+function dragPick(pc,tool){ const m=Cal.m, pl=planOf(m), zs=pl.zones||[], sel=Cal.dsel, px=CV.w/(calSvg.getBoundingClientRect().width||1)/m.sx, out=9*px, inn=L=>Math.min(out,L/4);
+  const side=(v,a,L)=>v>=a-out&&v<=a+inn(L)?-1:v<=a+L+out&&v>=a+L-inn(L)?1:0;
+  const sz=sel&&sel.k==='zones'?zs.find(z=>z.id===sel.id):null; let edge=null;
+  if(sz&&pc.x>=sz.x-out&&pc.x<=sz.x+sz.w+out&&pc.y>=sz.y-out&&pc.y<=sz.y+sz.h+out){ const a=side(pc.x,sz.x,sz.w), b=side(pc.y,sz.y,sz.h);
+    if(a||b) edge={k:'zones',z:sz,L:a<0,R:a>0,T:b<0,B:b>0,resize:true,cur:a&&b?(a===b?'nwse-resize':'nesw-resize'):a?'ew-resize':'ns-resize'} }
+  let hh=null; const sd=sel&&sel.k==='doors'?(pl.doors||[]).findIndex(d=>d.id===sel.id):-1; // 골라 둔 문의 양 끝이 먼저
+  const endOf=d=>{ const hz=doorRot(d)%180===0, a=hz?pc.x:pc.y, b=hz?pc.y:pc.x, a0=hz?d.x:d.y, L=hz?d.w:d.h, b0=hz?d.y:d.x, t=hz?d.h:d.w; return b>=b0-out&&b<=b0+t+out?side(a,a0,L)*(a>=a0-out&&a<=a0+L+out?1:0):0 };
+  if(sd>=0){ const e=endOf(pl.doors[sd]); if(e) return {k:'doors',i:sd,dEnd:e,resize:true,cur:doorRot(pl.doors[sd])%180===0?'ew-resize':'ns-resize'} }
+  hh=drawHit(pc);
+  /* 골라 둔 공간 위에서는 문의 부채꼴보다 공간이 우선(문틀을 정확히 누르면 문) */
+  if(hh&&hh[0]==='doors'&&sz&&(edge||pc.x>sz.x&&pc.x<sz.x+sz.w&&pc.y>sz.y&&pc.y<sz.y+sz.h)){ const d=pl.doors[hh[1]]; if(!(pc.x>=d.x-5&&pc.x<=d.x+d.w+5&&pc.y>=d.y-5&&pc.y<=d.y+d.h+5)) hh=null }
+  if(hh&&hh[0]!=='zones'){ const o=pl[hh[0]][hh[1]], r={k:hh[0],i:hh[1],cur:'grab'};
+    if(hh[0]==='pbox'&&sel&&sel.id===o.id&&side(pc.x,o.x,o.w)>0&&side(pc.y,o.y,o.h)>0) Object.assign(r,{corner:true,resize:true,cur:'nwse-resize'}); return r }
+  if(edge) return edge;
+  const inZ=z=>pc.x>z.x&&pc.x<z.x+z.w&&pc.y>z.y&&pc.y<z.y+z.h, z=sz&&inZ(sz)?sz:[...zs].reverse().find(inZ);
+  return z?{k:'zones',z,L:false,R:false,T:false,B:false,cur:'grab'}:null }
+/* 마우스 모양: 옮길 수 있는 것 위 = 손, 고른 것의 가장자리·끝 = 화살표(크기), 빈 곳 = 보통 화살표 */
+calSvg.addEventListener('pointermove',e=>{ if(e.pointerType==='touch'||e.buttons) return; const m=Cal.m; if(Cal.mode!=='draw'||!m||!cal(m)||planOf(m).locked||!['hand','zone','door','erase'].includes(Cal.drawTool||'hand')){ if(calSvg.style.cursor) calSvg.style.cursor=''; return }
+  const p=CV.pt(e), tool=Cal.drawTool||'hand', r=dragPick({x:p.x/m.sx,y:p.y/m.sy},tool); calSvg.style.cursor=r&&(tool==='hand'||tool==='zone'||tool==='door'&&r.k==='doors'||tool==='erase'&&r.k==='erase')?r.cur:'' });
 calSvg.addEventListener('pointerdown',e=>{ if(Cal.mode!=='draw') return; if(e.pointerType==='mouse'&&e.button!==0) return; e.stopImmediatePropagation(); e.preventDefault();
   if(Cal.m&&planOf(Cal.m).locked){ toast('확정된 안이라 고칠 수 없어요. [＋ 복사해 새 안]으로 복사하거나 [🔓 확정 풀기]를 누르세요.'); return }
   const m=Cal.m, inv=calSvg.getScreenCTM().inverse(), p0=CV.pt(e,inv), sx=e.clientX, sy=e.clientY, tool=Cal.drawTool||'hand'; let drag=false; try{calSvg.setPointerCapture(e.pointerId)}catch(_){}
   const c0=drawPt(p0);
   const onDoor=tool==='door'&&(h=>h&&h[0]==='doors')(drawHit({x:p0.x/m.sx,y:p0.y/m.sy})), onErase=tool==='erase'&&(h=>h&&h[0]==='erase')(drawHit({x:p0.x/m.sx,y:p0.y/m.sy}));
-  if(tool==='zone'||tool==='hand'||onDoor||onErase){ const pc={x:p0.x/m.sx,y:p0.y/m.sy}, zs=planOf(m).zones||[], tol=Math.max(20,12*CV.w/(calSvg.getBoundingClientRect().width||1)/m.sx);
-    /* 공간 가장자리(벽 두께 포함)를 먼저 찾음: 고른 공간 → 위에 그린 공간 순. 가장자리를 잡으면 크기 바꾸기가 우선 */
-    const zEdge=z=>{ const t=tol+(z.wall||0); if(pc.x<z.x-tol||pc.x>z.x+z.w+tol||pc.y<z.y-tol||pc.y>z.y+z.h+tol) return null;
-      const dl=pc.x-z.x, dr=z.x+z.w-pc.x, dt=pc.y-z.y, db=z.y+z.h-pc.y; let L=dl>=-tol&&dl<=t, R=dr>=-tol&&dr<=t, T=dt>=-tol&&dt<=t, B=db>=-tol&&db<=t;
-      if(L&&R){ L=Math.abs(dl)<=Math.abs(dr); R=!L } if(T&&B){ T=Math.abs(dt)<=Math.abs(db); B=!T } return L||R||T||B?{z,L,R,T,B}:null };
-    const zOrder=[...zs].reverse(); if(Cal.dsel&&Cal.dsel.k==='zones'){ const sz=zs.find(z=>z.id===Cal.dsel.id); if(sz){ zOrder.splice(zOrder.indexOf(sz),1); zOrder.unshift(sz) } }
-    let zPick=null; for(const z of zOrder){ const r=zEdge(z); if(r){ zPick=r; break } }
-    /* 벽·문·글씨·지운 곳은 공간보다 위에 그려지므로 먼저 잡힘(단, 문이 열리는 부채꼴보다 공간 가장자리가 우선) */ let hh=drawHit(pc);
-    /* 문이 공간 가장자리에 붙어 있을 때: 문을 누르면 문이 잡힘. 공간을 골라 둔 상태에서만 그 공간 가장자리가 우선(문틀을 정확히 누르면 문) */
-    if(hh&&zPick&&hh[0]==='doors'){ const d=planOf(m).doors[hh[1]], selDoor=Cal.dsel&&Cal.dsel.k==='doors'&&Cal.dsel.id===d.id, zSel=Cal.dsel&&Cal.dsel.k==='zones'&&Cal.dsel.id===zPick.z.id, onBody=pc.x>=d.x-5&&pc.x<=d.x+d.w+5&&pc.y>=d.y-5&&pc.y<=d.y+d.h+5; if(zSel&&!selDoor&&!onBody) hh=null }
-    if(hh&&zPick&&hh[0]==='erase'&&tool!=='erase') hh=null; if(onErase&&hh&&hh[0]==='erase') zPick=null;
-    if(hh&&hh[0]!=='zones'){ const o=planOf(m)[hh[0]][hh[1]], wasSel=!!(Cal.dsel&&Cal.dsel.id===o.id); Cal.dsel={k:hh[0],id:o.id}; const o0=JSON.parse(JSON.stringify(o)); let moved=false;
-      const dhz=hh[0]==='doors'&&doorRot(o)%180===0, dL=dhz?o.w:o.h, et=Math.max(tol,dL*.2), dEnd=hh[0]!=='doors'?0:dhz?(Math.abs(pc.x-o.x)<=et?-1:Math.abs(pc.x-(o.x+o.w))<=et?1:0):(Math.abs(pc.y-o.y)<=et?-1:Math.abs(pc.y-(o.y+o.h))<=et?1:0);
-      const pCorner=hh[0]==='pbox'&&wasSel&&Math.abs(pc.x-(o.x+o.w))<=Math.max(tol*.6,o.w*.25)&&Math.abs(pc.y-(o.y+o.h))<=Math.max(tol*.6,o.h*.25);
+  if(tool==='zone'||tool==='hand'||onDoor||onErase){ const pc={x:p0.x/m.sx,y:p0.y/m.sy}, pk=dragPick(pc,tool), hh=pk&&pk.k!=='zones'?[pk.k,pk.i]:null, zPick=pk&&pk.k==='zones'?pk:null; calSvg.style.cursor=pk?(pk.resize?pk.cur:'grabbing'):'';
+    if(hh&&hh[0]!=='zones'){ const o=planOf(m)[hh[0]][hh[1]]; Cal.dsel={k:hh[0],id:o.id}; const o0=JSON.parse(JSON.stringify(o)); let moved=false;
+      const dhz=hh[0]==='doors'&&doorRot(o)%180===0, dEnd=pk.dEnd||0, pCorner=!!pk.corner;
       const mv3=ev=>{ if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5) return; moved=true; const c=drawPt(CV.pt(ev,inv)), dx=c.x-c0.x, dy=c.y-c0.y;
         if(pCorner){ /* 패스박스 오른쪽 아래 모서리를 끌면 크기 바꾸기 */ o.w=Math.max(20,o0.w+dx); o.h=Math.max(20,o0.h+dy); calOverlay(); return }
         if(dEnd){ /* 문 끝을 끌면 길이 바꾸기 */ if(dhz){ if(dEnd<0){ o.x=Math.min(o0.x+dx,o0.x+o0.w-30); o.w=o0.x+o0.w-o.x } else o.w=Math.max(30,o0.w+dx) } else { if(dEnd<0){ o.y=Math.min(o0.y+dy,o0.y+o0.h-30); o.h=o0.y+o0.h-o.y } else o.h=Math.max(30,o0.h+dy) } calOverlay(); return }
         if(o.pts) o.pts.forEach((q,i)=>{ q.x=o0.pts[i].x+dx; q.y=o0.pts[i].y+dy }); else { o.x=o0.x+dx; o.y=o0.y+dy } calOverlay() };
-      const up3=()=>{ calSvg.removeEventListener('pointermove',mv3); calSvg.removeEventListener('pointerup',up3); if(moved) save(); calOverlay() };
+      const up3=()=>{ calSvg.removeEventListener('pointermove',mv3); calSvg.removeEventListener('pointerup',up3); calSvg.style.cursor=pk.resize?pk.cur:'grab'; if(moved) save(); calOverlay() };
       calSvg.addEventListener('pointermove',mv3); calSvg.addEventListener('pointerup',up3); calOverlay(); return } 
-    if(!zPick){ const zi=zOrder.find(z=>pc.x>z.x&&pc.x<z.x+z.w&&pc.y>z.y&&pc.y<z.y+z.h); if(zi) zPick={z:zi,L:false,R:false,T:false,B:false} }
     if(zPick){ const z=zPick.z, L=zPick.L, R=zPick.R, T=zPick.T, B=zPick.B;
-      const z0={...z}, edge=L||R||T||B; let moved=false; // 가장자리 끌기 = 크기, 안쪽 끌기 = 옮기기, 그냥 클릭 = 이름 바꾸기
+      const z0={...z}, edge=L||R||T||B; let moved=false; // 끌기 = 옮기기. 이미 고른 공간의 가장자리를 끌 때만 크기 바꾸기
       const mv2=ev=>{ if(!moved&&Math.hypot(ev.clientX-sx,ev.clientY-sy)<5) return; moved=true; const c=drawPt(CV.pt(ev,inv)), dx=c.x-c0.x, dy=c.y-c0.y;
         if(!edge){ z.x=z0.x+dx; z.y=z0.y+dy } else { if(L){ z.x=Math.min(z0.x+dx,z0.x+z0.w-20); z.w=z0.x+z0.w-z.x } if(R) z.w=Math.max(20,z0.w+dx); if(T){ z.y=Math.min(z0.y+dy,z0.y+z0.h-20); z.h=z0.y+z0.h-z.y } if(B) z.h=Math.max(20,z0.h+dy) } Cal.zgaps=zoneGaps(m,z); calOverlay() };
-      const up2=()=>{ calSvg.removeEventListener('pointermove',mv2); calSvg.removeEventListener('pointerup',up2); Cal.dsel={k:'zones',id:z.id}; Cal.zgaps=null; if(moved){ save(); drawInfo() } calOverlay() };
+      const up2=()=>{ calSvg.removeEventListener('pointermove',mv2); calSvg.removeEventListener('pointerup',up2); calSvg.style.cursor=pk.resize?pk.cur:'grab'; Cal.dsel={k:'zones',id:z.id}; Cal.zgaps=null; if(moved){ save(); drawInfo() } calOverlay() };
       calSvg.addEventListener('pointermove',mv2); calSvg.addEventListener('pointerup',up2); return }
     if(tool==='hand'){ CV.panStart(e,moved=>{ if(!moved){ Cal.dsel=null; calOverlay() } }); return }
 }
@@ -2756,7 +2765,7 @@ $('#planBar').addEventListener('click',e=>{ const b=e.target.closest('[data-plan
   else if(act==='rooms'&&cur.locked){ toast('확정된 안이라 불러올 수 없어요.'); return }
   else if(act==='rooms'){ const rs=roomsOf(m); if(!rs.length){ toast('방 나누기로 그린 방이 없어요. ④ 방 나누기에서 먼저 그리거나, ▭ 공간으로 새로 그리세요.'); return } const pal=['#4f8fd6','#e0a33b','#5bb07a','#d0675f','#9a7bd1','#3fb2b2','#c98a4b','#7c8ea3'];
     for(const r of rs) (cur.zones||(cur.zones=[])).push({id:uid(),x:snap10(r.x/m.sx),y:snap10(r.y/m.sy),w:snap10(r.w/m.sx),h:snap10(r.h/m.sy),name:r.name,color:pal[(cur.zones||[]).length%pal.length],layer:$('#drawLayer').value});
-    save(); toast(`방 ${rs.length}개를 '${cur.name}'의 공간으로 불러왔어요. 끌어서 옮기고, 가장자리를 끌어 크기를 바꿔 보세요.`) }
+    save(); toast(`방 ${rs.length}개를 '${cur.name}'의 공간으로 불러왔어요. 끌어서 옮기고, 한 번 눌러 고른 뒤 가장자리를 끌어 크기를 바꿔 보세요.`) }
   else if(act==='bake'){ if(!confirm2(b,'한 번 더 누르면 굳혀요')) return; bakePlan(m,cur); return }
   else if(act==='lock'){ cur.locked=!cur.locked; Cal.dsel=null; Cal.wall=null; save(); toast(cur.locked?`'${cur.name}'을(를) 확정했어요. 이제 고칠 수 없어요.`:`'${cur.name}' 확정을 풀었어요. 다시 고칠 수 있어요.`) }
   else if(act==='ren'){ const r=b.getBoundingClientRect(); inlineEdit(r.left+90,r.top+r.height/2,cur.name,'안 이름',v=>{ if(v){ cur.name=v; save(); planBar() } }); return }
